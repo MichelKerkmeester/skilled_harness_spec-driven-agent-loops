@@ -10,7 +10,7 @@ trigger_phrases:
   - "write before and after"
 importance_tier: normal
 contextType: reference
-version: 1.0.5.0
+version: 1.0.6.0
 ---
 
 # Writing Loop Progress Artifact Notes
@@ -81,6 +81,8 @@ The owner answers on the page, with a button, a note or both. The answers reach 
 2. **Copied into the chat.** The text starts with "My answers on". Send it unchanged to `note --answers -`.
 
 The command makes each answered question a decision and prints it. Do what the answers say, then run `show`. An answer given in other words goes in with `note --answered <title>` and `note --decision <title> --text <text>`.
+
+The same `--ask` title again corrects an open question in its place. Its group, advice and options stay unless you name new ones.
 
 ---
 

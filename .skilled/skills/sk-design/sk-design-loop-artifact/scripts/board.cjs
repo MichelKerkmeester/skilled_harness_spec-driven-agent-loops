@@ -704,8 +704,13 @@ function noteLocked(args, place, given, replies) {
     if (text === undefined || !text.trim()) {
       throw store.refusal(2, 'note --ask needs a non-empty --text; run ' + repair('note --ask <title> --text <text>', place));
     }
-    const entry = { title, group: args.group || null, detail: text, advice: args.advice || null, ...(args.option ? { options: args.option } : {}) };
-    notes.need = replaceByTitle(notes.need, askedAt(notes.need, entry));
+    // A question keeps its place when it is corrected, and what the call does not name stays.
+    const index = notes.need.findIndex((q) => q.title === title);
+    const before = notes.need[index] || { group: null, advice: null };
+    const given = Object.entries({ group: args.group, advice: args.advice, options: args.option }).filter(([, v]) => v);
+    const entry = askedAt(notes.need, { ...before, title, detail: text, ...Object.fromEntries(given) });
+    if (index < 0) notes.need.push(entry);
+    else notes.need[index] = entry;
     save();
     console.log('note: ask');
     return;

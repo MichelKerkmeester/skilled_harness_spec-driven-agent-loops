@@ -1916,8 +1916,12 @@ case_('[answers] the text a page copies turns its questions into decisions', asy
     await board(r, packet, 'note', '--ask', 'Keep it?', '--text', 'It is large.', '--advice', 'Yes, it is safe.');
     await board(r, packet, 'note', '--ask', 'Which one?', '--text', 'There are two.', '--option', 'The red one', '--option', 'The blue one');
     await board(r, packet, 'note', '--ask', 'And when?', '--text', 'No hurry.');
+    await board(r, packet, 'note', '--ask', 'Keep it?', '--text', 'It is very large.', '--group', 'Storage');
+    await board(r, packet, 'note', '--ask', 'Keep it?', '--text', 'It is large.');
     assert.strictEqual((await board(r, packet, 'build')).code, 0);
     const data = dataOf(pageFile(r, 'overview'));
+    const [kept] = data.need;
+    assert.deepStrictEqual([kept.title, kept.group, kept.advice, kept.detail], ['Keep it?', 'Storage', 'Yes, it is safe.', 'It is large.'], 'a corrected question keeps its place, group and advice');
     assert.deepStrictEqual(data.need[1].options, ['The red one', 'The blue one'], 'the page holds the choices');
     assert.ok(data.need.every((q) => /^[0-9a-f]{16}$/.test(q.id) && !('at' in q)), 'an id holds no word of the question');
     const text = copiedText(data, { 'Keep it?': { choice: 'Follow the advice', note: '' }, 'Which one?': { choice: 'The red one', note: 'Not now.\nIn March.' } });
