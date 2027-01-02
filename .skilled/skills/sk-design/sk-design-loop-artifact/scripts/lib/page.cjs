@@ -11,6 +11,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const guard = require('./guard.cjs');
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 2. CONSTANTS
@@ -132,11 +133,13 @@ function joinPage(data, view, options) {
   const opts = options || {};
   let tokens = joinFiles(TOKENS);
   // A stored theme overrides single tokens, written as one more :root rule after the tokens.
+  // A value that is not a plain colour is left out, so a theme cannot break out of
+  // the style block even when a caller joins the page without the theme check.
   if (opts.theme && typeof opts.theme === 'object') {
     const known = new Set(tokenNames());
     const rows = [];
     for (const [key, value] of Object.entries(opts.theme)) {
-      if (known.has(key) && typeof value === 'string' && value.trim()) rows.push(key + ':' + value.trim());
+      if (known.has(key) && typeof value === 'string' && value.trim() && guard.plainColour(value.trim())) rows.push(key + ':' + value.trim());
     }
     if (rows.length) tokens = tokens + '\n:root{' + rows.join(';') + '}';
   }

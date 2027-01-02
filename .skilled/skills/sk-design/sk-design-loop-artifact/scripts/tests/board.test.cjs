@@ -3,9 +3,10 @@
 // ───────────────────────────────────────────────────────────────────
 'use strict';
 
-// Cases for the board generator, one per rule. Every case runs the command line
-// only, builds its own git repository with a spec tree under specs/ inside a
-// temporary folder, and removes that folder when the case ends. The script under
+// Cases for the board generator, one per rule. A case runs the command line and
+// builds its own git repository with a spec tree under specs/ inside a
+// temporary folder, and removes that folder when the case ends. The cases that
+// guard a library itself call the library directly. The script under
 // test is the one BOARD_SCRIPT names, or board.cjs one folder above this file.
 // Loop states come from the real runner found relative to this file, with its run
 // index inside the temporary folder, and the approval row from rebind --no-review.
@@ -931,6 +932,32 @@ case_('[scan] plain words, versions and clean links are allowed', async () => {
   }
 });
 
+// ---- The scan walks every string of the data, so a fault in a field outside
+// the old field lists is found too, and the message names the item or section
+case_('[scan] a fault in any field of the data is named by its item or section', () => {
+  const guard = require(path.join(path.dirname(BOARD), 'lib', 'guard.cjs'));
+  const token = 'gh' + 'p_' + 'A1b2C3d4'.repeat(5);
+  const home = '/' + 'Users' + '/' + 'anna' + '/files';
+  const data = {
+    title: 'Board',
+    groups: [
+      {
+        id: 'g1',
+        title: 'Group',
+        path: 'specs/x',
+        items: [{ id: 'i1', title: 'Item', state: 'open', note: 'clean', path: 'specs/x/y', agents: [{ model: token }] }],
+      },
+    ],
+    events: [{ id: 'i1', to: 'done', at: '2027-01-01T00:00', detail: 'see ' + home }],
+  };
+  const faults = guard.scan(data, null);
+  assert.deepStrictEqual(
+    faults,
+    ['events 1 detail: home folder', 'item i1 agents 1 model: GitHub token'],
+    'the walk names the section and the item: ' + JSON.stringify(faults),
+  );
+});
+
 // ---- Text
 case_('[text] a dollar amp in a note reaches the page as text', async () => {
   const dir = space();
@@ -1336,6 +1363,31 @@ case_('[theme] a theme value that is not a plain colour is refused', async () =>
     }
   } finally {
     gone(dir);
+  }
+});
+
+// ---- The join itself leaves out a value that is not a plain colour, so no
+// caller can write one into the style block, and it uses the same test as the
+// theme check
+case_('[theme] the join leaves out every value the theme check refuses', () => {
+  const page = require(path.join(path.dirname(BOARD), 'lib', 'page.cjs'));
+  const guard = require(path.join(path.dirname(BOARD), 'lib', 'guard.cjs'));
+  const token = page.tokenNames()[0];
+  const values = [
+    '#123456',
+    'light-dark(#ffffff,#000000)',
+    'not-a-colour-xyz',
+    'red;}' + '</style><script>alert(1)</script>',
+    'url(' + 'https://' + 'x.test/a)',
+  ];
+  for (const value of values) {
+    const refused = guard.checkTheme({ [token]: value }, [token]).length > 0;
+    const html = page.joinPage({ groups: [] }, 'overview', { theme: { [token]: value } });
+    if (refused) {
+      assert.ok(!html.includes(value.trim()), 'a refused value never reaches the page: ' + JSON.stringify(value));
+    } else {
+      assert.ok(html.includes(token + ':' + value.trim()), 'an allowed value takes its place: ' + JSON.stringify(value));
+    }
   }
 });
 

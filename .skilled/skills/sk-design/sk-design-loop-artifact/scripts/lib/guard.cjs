@@ -187,32 +187,82 @@ function scan(data, place) {
     }
   };
   if (!data || typeof data !== 'object') return faults;
-  for (const field of ['title', 'purpose', 'now', 'at', 'kind', 'base']) look(data[field], field);
+
+  // Walk every string of one value under the place name it is given. A string
+  // inside a list adds its position and a string inside an object adds its key,
+  // so the place keeps the name of the item or section the string stands in. A
+  // key that itself fails the scan is named by its position, never repeated.
+  const walk = (value, where) => {
+    if (typeof value === 'string') {
+      look(value, where);
+      return;
+    }
+    if (!value || typeof value !== 'object') return;
+    if (Array.isArray(value)) {
+      value.forEach((entry, i) => walk(entry, where + ' ' + (i + 1)));
+      return;
+    }
+    let position = 0;
+    for (const [key, entry] of Object.entries(value)) {
+      position += 1;
+      walk(entry, where + ' ' + showPlace(key, position));
+    }
+  };
+
+  // The fields of one row, under the name the row carries. The key named in
+  // apart is walked separately, because it holds rows of their own (the items
+  // of a group take the name of the item).
+  const walkRow = (row, name, apart) => {
+    let position = 0;
+    for (const [key, value] of Object.entries(row)) {
+      position += 1;
+      if (key === apart) continue;
+      walk(value, name + ' ' + showPlace(key, position));
+    }
+  };
+
+  // The texts of the board itself keep their field name, in the order the page
+  // data has always named them. Every other value of the data is walked under
+  // its own key, except the groups and the stored lists, which are named below.
+  const TEXTS = ['title', 'purpose', 'now', 'at', 'kind', 'base'];
+  for (const field of TEXTS) walk(data[field], field);
+  const SECTIONS = { other: 'other', need: 'question', made: 'decision', found: 'finding', changes: 'change' };
+  let position = 0;
+  for (const [key, value] of Object.entries(data)) {
+    position += 1;
+    if (TEXTS.includes(key) || key === 'groups' || Object.hasOwn(SECTIONS, key)) continue;
+    walk(value, showPlace(key, position));
+  }
+
+  // The groups and their items are named by their id, so a fault names the item
+  // it stands in rather than the group that holds it.
   const groups = Array.isArray(data.groups) ? data.groups : [];
   groups.forEach((group, gi) => {
-    if (!group || typeof group !== 'object') return;
-    const gname = 'group ' + showPlace(group.id, gi + 1);
-    for (const field of ['id', 'title', 'path']) look(group[field], gname + ' ' + field);
+    if (!group || typeof group !== 'object' || Array.isArray(group)) {
+      walk(group, 'group ' + (gi + 1));
+      return;
+    }
+    walkRow(group, 'group ' + showPlace(group.id, gi + 1), 'items');
     const items = Array.isArray(group.items) ? group.items : [];
     items.forEach((item, ii) => {
-      if (!item || typeof item !== 'object') return;
-      const iname = 'item ' + showPlace(item.id, ii + 1);
-      for (const field of ['id', 'title', 'state', 'flag', 'note', 'proof', 'at', 'path']) look(item[field], iname + ' ' + field);
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        walk(item, 'item ' + (ii + 1));
+        return;
+      }
+      walkRow(item, 'item ' + showPlace(item.id, ii + 1));
     });
   });
-  const parts = [
-    ['other', data.other, ['title', 'kind', 'state', 'note', 'evidence', 'at']],
-    ['question', data.need, ['title', 'group', 'detail', 'advice']],
-    ['decision', data.made, ['group', 'title', 'detail', 'at']],
-    ['finding', data.found, ['title', 'detail']],
-    ['change', data.changes, ['title', 'before', 'change', 'after']],
-  ];
-  for (const [word, list, fields] of parts) {
-    const rows = Array.isArray(list) ? list : [];
+
+  // The stored lists are named by their word and the position of the entry.
+  for (const [key, word] of Object.entries(SECTIONS)) {
+    const rows = Array.isArray(data[key]) ? data[key] : [];
     rows.forEach((entry, i) => {
-      if (!entry || typeof entry !== 'object') return;
       const ename = word + ' ' + (i + 1);
-      for (const field of fields) look(entry[field], ename + ' ' + field);
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        walk(entry, ename);
+        return;
+      }
+      walkRow(entry, ename);
     });
   }
   return faults;
@@ -401,6 +451,8 @@ function ignoredByGit(place, files) {
 const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
 // A plain colour: #rgb, #rrggbb, #rrggbbaa, or light-dark() of two of these.
+// The theme check and the page join share this one test, so a value that is not
+// a plain colour never reaches the style block, whatever caller joins the page.
 function plainColour(value) {
   if (HEX.test(value)) return true;
   const m = /^light-dark\(\s*([^,()]+?)\s*,\s*([^,()]+?)\s*\)$/.exec(value);
@@ -437,4 +489,4 @@ function checkTheme(theme, tokenNames) {
 // 7. EXPORTS
 // ─────────────────────────────────────────────────────────────────────────────
 
-module.exports = { scan, scanPage, pageNames, oldPages, localBase, boardKey, linkBase, ignoredByGit, checkTheme, showPlace, kindsIn };
+module.exports = { scan, scanPage, pageNames, oldPages, localBase, boardKey, linkBase, ignoredByGit, checkTheme, showPlace, kindsIn, plainColour };
