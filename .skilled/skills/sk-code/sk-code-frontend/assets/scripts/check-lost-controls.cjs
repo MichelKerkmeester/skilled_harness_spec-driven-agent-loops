@@ -123,7 +123,9 @@ function main() {
   const repoRoot = git(['rev-parse', '--show-toplevel']).trim();
   const pathArgs = paths.length > 0 ? ['--', ...paths] : [];
 
-  const changed = git(['diff', '--name-only', '-z', base, ...pathArgs]).split('\0').filter(Boolean);
+  // --no-renames lists a rename as a delete plus an add, so the old path is
+  // enumerated and its controls are compared against the new file.
+  const changed = git(['diff', '--name-only', '-z', '--no-renames', base, ...pathArgs]).split('\0').filter(Boolean);
   const untracked = git(['ls-files', '--others', '--exclude-standard', '--full-name', '-z', ...pathArgs]).split('\0').filter(Boolean);
   const allFiles = [...new Set([...changed, ...untracked])]
     .filter((file) => EXTENSIONS.has(path.extname(file)));

@@ -159,3 +159,30 @@ test('a control moved into an untracked file from a subfolder exits 0', () => {
   assert.strictEqual(result.status, 0);
   assert.match(result.stdout, /Compared 1 controls in 2 changed files: 0 lost\./);
 });
+
+test('a control lost in a renamed file exits 2 and names the old path', () => {
+  const dir = buildRepo({
+    'src/Old.tsx': '<a href="/home">Home</a>\n<a href="/about">About</a>\n<a href="/contact">Contact</a>\n',
+  });
+  fs.renameSync(path.join(dir, 'src', 'Old.tsx'), path.join(dir, 'src', 'New.tsx'));
+  fs.writeFileSync(path.join(dir, 'src', 'New.tsx'), '<a href="/home">Home</a>\n<a href="/about">About</a>\n');
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-m', 'rename with a loss']);
+  const result = runScript(dir, ['--base', 'HEAD~1']);
+  cleanup(dir);
+  assert.strictEqual(result.status, 2);
+  assert.match(result.stdout, /LOST link \/contact \(was in src\/Old\.tsx\)/);
+});
+
+test('a pure rename without a lost control exits 0', () => {
+  const dir = buildRepo({
+    'src/Old.tsx': '<a href="/home">Home</a>\n<a href="/about">About</a>\n<a href="/contact">Contact</a>\n',
+  });
+  fs.renameSync(path.join(dir, 'src', 'Old.tsx'), path.join(dir, 'src', 'New.tsx'));
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-m', 'pure rename']);
+  const result = runScript(dir, ['--base', 'HEAD~1']);
+  cleanup(dir);
+  assert.strictEqual(result.status, 0);
+  assert.match(result.stdout, /Compared 3 controls in 2 changed files: 0 lost\./);
+});
