@@ -88,6 +88,17 @@ describe('check-skill-doc-frontmatter shared value list', () => {
     expect(runChecker(makeTree({ 'guide.md': many })).out).toContain('3-8 items (found 11)');
   });
 
+  it('holds a feature catalog to the same three-phrase minimum as any other doc', () => {
+    const two = docBlock('planning', 'normal').replace('  - "third phrase"\n', '');
+    const one = two.replace('  - "second phrase"\n', '');
+    const catalogTwo = runChecker(makeTree({ 'feature-catalog/feature-catalog.md': two }));
+    expect(catalogTwo.code).toBe(1);
+    expect(catalogTwo.out).toContain('(found 2)');
+    const catalogOne = runChecker(makeTree({ 'feature-catalog/feature-catalog.md': one }));
+    expect(catalogOne.code).toBe(1);
+    expect(catalogOne.out).toContain('(found 1)');
+  });
+
   it('fails a value outside the shared list', () => {
     const root = makeTree({ 'outlier.md': docBlock('architecture', 'normal') });
     const result = runChecker(root);

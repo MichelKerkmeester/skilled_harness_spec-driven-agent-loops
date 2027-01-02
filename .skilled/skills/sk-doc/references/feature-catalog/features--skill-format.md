@@ -3,6 +3,8 @@ title: "sk-doc: Skill format"
 description: "What each feature of sk-doc does and which files hold it."
 trigger_phrases:
   - "skill format check and convert"
+  - "skill format distance report"
+  - "convert a plain skill to the skilled format"
 importance_tier: "normal"
 contextType: "general"
 version: 2.3.16.0

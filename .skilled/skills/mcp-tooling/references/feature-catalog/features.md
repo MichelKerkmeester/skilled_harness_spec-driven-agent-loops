@@ -4,6 +4,7 @@ description: "What each feature of mcp-tooling does and which files hold it."
 trigger_phrases:
   - "workflow-vs-transport two-axis routing"
   - "conditional compiled front door and legacy fallback"
+  - "mcp packet registry and mode selection"
 importance_tier: "normal"
 contextType: "general"
 version: 1.2.8.0

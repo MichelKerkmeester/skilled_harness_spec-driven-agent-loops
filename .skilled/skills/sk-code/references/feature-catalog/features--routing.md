@@ -4,6 +4,7 @@ description: "What each feature of sk-code does and which files hold it."
 trigger_phrases:
   - "two-axis registry-driven routing"
   - "compiled routing and legacy fallback"
+  - "surface detection order and language slice"
 importance_tier: "normal"
 contextType: "general"
 version: 1.0.23.0

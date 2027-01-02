@@ -147,7 +147,7 @@ function validateBlock(fields, maxPhrases) {
   const phrases = fields.trigger_phrases;
   if (!Array.isArray(phrases) || phrases.length === 0) {
     problems.push('trigger_phrases missing or empty');
-  } else if (phrases.length > maxPhrases || (phrases.length < 3 && maxPhrases === 8)) {
+  } else if (phrases.length > maxPhrases || phrases.length < 3) {
     problems.push(`trigger_phrases must have 3-8 items (found ${phrases.length})`);
   }
   if (!fields.importance_tier) {
