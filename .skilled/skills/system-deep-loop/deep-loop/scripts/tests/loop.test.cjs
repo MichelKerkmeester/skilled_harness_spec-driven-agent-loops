@@ -5153,3 +5153,35 @@ test('an isolated item records after a refresh rebuilt the board pages', (t) => 
   assert.equal(row.workspace.applied, true);
   assert.equal(markerCallCount(marker), 2);
 });
+
+test('an isolated item keeps a project file named board.json in its copy', (t) => {
+  const tree = boardRunnerTree();
+  // A project file below specs that only carries the name of a board file. Its
+  // content is not a board answer, so it is part of the tree like any file.
+  // The verify fails on the live tree, where the runner's own log stands, and
+  // passes in the copy only when the copy carries the project file.
+  const repo = makeBoardRepo(t, {
+    verify: 'test -f specs/area/project/board.json && test ! -f specs/area/packet/loop-state.jsonl',
+    extraLines: ['isolate: one'],
+  });
+  const projectFile = path.join(repo.root, 'specs', 'area', 'project', 'board.json');
+  fs.mkdirSync(path.dirname(projectFile), { recursive: true });
+  fs.writeFileSync(projectFile, JSON.stringify({ project: 'data', not: 'a loop board' }) + '\n', 'utf8');
+  const go = (...args) => runCopied(tree, repo.root, [...args, '--packet', repo.packetDir]);
+
+  assert.equal(go('rebind', '--no-review').status, 0);
+  assert.equal(go('next').status, 0);
+  const started = go('start', '--item', 'one', '--owner', 'x');
+  assert.equal(started.status, 0, started.stderr);
+  const startRow = readJsonResult(started);
+  t.after(() => fs.rmSync(startRow.workspace.path, { recursive: true, force: true }));
+
+  // The verify reads the project file inside the copy, so it passes only when
+  // the copy carries the file instead of dropping it as a board file.
+  const recorded = go('record', '--item', 'one', '--run');
+  assert.equal(recorded.status, 0, recorded.stderr);
+  const row = readJsonResult(recorded);
+  assert.equal(row.status, 'verified');
+  assert.equal(row.workspace.applied, true);
+  assert.equal(fs.readFileSync(projectFile, 'utf8'), JSON.stringify({ project: 'data', not: 'a loop board' }) + '\n', 'the project file stands in the live tree');
+});

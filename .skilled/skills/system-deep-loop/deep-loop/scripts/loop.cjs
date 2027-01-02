@@ -1043,19 +1043,72 @@ function gitHead(projectRoot) {
   }
 }
 
+// The two stored files of a board count by their content, not by their name
+// alone: a project file that happens to be called board.json below specs is
+// part of the tree like any other file. The mark is the shape the board store
+// checks in each file. An unreadable file, a file that does not parse and a
+// file that holds one of the shape's keys as the wrong kind are damaged and
+// keep the treatment the name gave them, because a broken board file must
+// still stay out of the digest.
+function storedKind(value) {
+  if (typeof value === 'string') return 'text';
+  if (Array.isArray(value)) return 'list';
+  if (value && typeof value === 'object') return 'map';
+  return typeof value;
+}
+
+const BOARD_FILE_SHAPES = {
+  'board.json': [['answer', 'text'], ['at', 'text'], ['url', 'text'], ['include', 'list'], ['theme', 'map']],
+  'board-notes.json': [['title', 'text'], ['now', 'text'], ['purpose', 'text'], ['items', 'map'], ['other', 'list'], ['need', 'list'], ['made', 'list'], ['found', 'list'], ['changes', 'list'], ['published', 'map']],
+};
+
+// No file the store writes comes near this size, so a larger file of the name
+// is not read on every digest and keeps the treatment the name gave it.
+const BOARD_FILE_READ_CAP = 8 * 1024 * 1024;
+
+function holdsBoardContent(root, relativePath, name) {
+  const full = path.join(root, relativePath);
+  let stat;
+  try {
+    stat = fs.statSync(full);
+  } catch (error) {
+    return true;
+  }
+  // Only a regular file is read: a link target or a FIFO must never block a digest.
+  if (!stat.isFile() || stat.size > BOARD_FILE_READ_CAP) return true;
+  let data;
+  try {
+    data = JSON.parse(fs.readFileSync(full, 'utf8'));
+  } catch (error) {
+    return true;
+  }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return true;
+  let held = false;
+  for (const [key, kind] of BOARD_FILE_SHAPES[name]) {
+    if (!Object.hasOwn(data, key)) continue;
+    const value = data[key];
+    if (value === null || value === undefined) continue;
+    if (storedKind(value) !== kind) return true;
+    held = true;
+  }
+  return held;
+}
+
 // The board's own files never count in a digest of the tree: a rebuild that
 // follows a row would otherwise move every fingerprint and read as stale or
 // drifted work. The pages, the state files, their temporary files and the lock
 // folder stand anywhere below a folder named specs. Pages of an older version
 // stand directly in that folder until the next build removes them. Nothing else is excluded, so a digest recorded without board files keeps
 // its value.
-function isBoardFile(relativePath) {
+function isBoardFile(relativePath, root) {
   const segments = String(relativePath).split('/');
   const name = segments[segments.length - 1];
   const specsAt = segments.lastIndexOf('specs');
   if (specsAt === -1 || specsAt === segments.length - 1) return false;
   const below = segments.slice(specsAt + 1);
-  if (name === 'board.json' || name === 'board-notes.json') return true;
+  if (name === 'board.json' || name === 'board-notes.json') {
+    return typeof root === 'string' && root.length > 0 ? holdsBoardContent(root, relativePath, name) : true;
+  }
   if (/^board(-notes)?\.json\.tmp-[^/]+$/.test(name)) return true;
   if (below.includes('board.lock')) return true;
   if (/^board(-live)?\.html(\.tmp-[^/]+)?$/.test(name)) return true;
@@ -1098,7 +1151,7 @@ function listScopeFiles(root, scopePaths) {
     if (normalized.length === 0) continue;
     visit(normalized.length > 1 ? normalized.replace(/\/+$/, '') : normalized);
   }
-  return [...files].filter((file) => !isBoardFile(file));
+  return [...files].filter((file) => !isBoardFile(file, root));
 }
 
 // The packet log lives inside the tree a scope may name, so it has to be
@@ -1157,7 +1210,7 @@ function scopeSha256(projectRoot, scopePaths, statePath) {
         stdio: ['ignore', 'pipe', 'ignore'],
         maxBuffer: 8 * 1024 * 1024,
       },
-    ).split('\0').filter((file) => file.length > 0 && !isBoardFile(file));
+    ).split('\0').filter((file) => file.length > 0 && !isBoardFile(file, root));
   } catch (error) {
     files = [];
   }
@@ -1206,19 +1259,20 @@ function isWorkspaceExcluded(file, excludedPaths) {
 // scope digest uses, so a rebuild never moves the fingerprint of the live tree
 // and never enters the copy an isolated item works in.
 function listWorkspaceFiles(projectRoot, packetPath) {
+  const root = path.resolve(projectRoot);
   const excludedPaths = workspaceExcludedPaths(projectRoot, packetPath);
   const pathspecs = ['.', ...excludedPaths.map((excludedPath) => ':(exclude)' + excludedPath)];
   const listed = childProcess.execFileSync(
     'git',
     [...WORKSPACE_GIT_CONFIG, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...pathspecs],
     {
-      cwd: path.resolve(projectRoot),
+      cwd: root,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 8 * 1024 * 1024,
     },
   ).split('\0').filter((file) => file.length > 0);
-  return listed.filter((file) => !isWorkspaceExcluded(file, excludedPaths) && !isBoardFile(file));
+  return listed.filter((file) => !isWorkspaceExcluded(file, excludedPaths) && !isBoardFile(file, root));
 }
 
 // A scoped item reads only its declared paths, while an unscoped one compares
@@ -1346,7 +1400,7 @@ function removeBoardFiles(workspacePath) {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       maxBuffer: 8 * 1024 * 1024,
-    }).split('\0').filter((file) => file.length > 0 && isBoardFile(file));
+    }).split('\0').filter((file) => file.length > 0 && isBoardFile(file, workspacePath));
   } catch (error) {
     return;
   }
