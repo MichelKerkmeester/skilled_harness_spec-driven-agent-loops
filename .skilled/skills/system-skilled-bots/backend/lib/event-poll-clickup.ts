@@ -45,7 +45,9 @@ export const CLICKUP_API_BASE = 'https://api.clickup.com/api/v2';
 
 /**
  * The pages one listing reads at most. A list of more than one page is read
- * twice, so the largest pass takes about 150 requests and can wait for a 429.
+ * twice, and a capped read that falls is read once more in the other direction
+ * inside the same listing budget, so the largest pass takes about 200 requests
+ * and can wait for a 429.
  */
 export const POLL_PAGE_LIMIT = 50;
 
@@ -73,7 +75,7 @@ export const CLICKUP_TEAM_ID_PATTERN = /^[0-9]{1,20}$/;
 /** The failure word of a capped read whose tasks all carry the same change time, so its cursor cannot move. */
 const SAME_TIME_WORD = 'same-time';
 
-/** The failure word of a capped read whose change times fall from page to page, so the list order is not the one the cursor rule assumes. */
+/** The failure word of a capped read whose change times fall from page to page in both query directions, so no order lets the cursor rule hold. */
 const PAGE_ORDER_WORD = 'page-order';
 
 /** The part of a response the fetcher reads. */
@@ -362,13 +364,16 @@ async function getJson(
  * The read keeps its page cap. A read that stops at the cap holds the oldest
  * changes and answers `truncated` instead of failing, so a pass that opted
  * into the catch-up can move its cursor to just before the newest change read
- * and the next pass reads the newer changes. A capped read whose tasks all
- * carry the same change time, or whose change times fall from page to page,
- * fails instead, because its cursor could not move or could drop tasks.
+ * and the next pass reads the newer changes. The query sends `reverse=true`
+ * and no record says which order the provider gives it, so a capped read
+ * whose change times fall from page to page is read once more without
+ * `reverse=true` and the pass goes on with that read. Only a capped read that
+ * falls in both directions fails, and a capped read whose tasks all carry the
+ * same change time fails as before, because its cursor could not move.
  *
  * @param input - The token, the team, the cursor, the entry floor, the caller's fetch, its sleep and its clock.
  * @returns The entries entered after the floor (the cursor when no floor stands), in the order the task list gave them, the cursor the pass reached and whether the read stopped at the cap.
- * @throws PollFailure for a status, a body, a same-time or wrong-order capped read, a list that never settles or a time-in-status shape it does not take.
+ * @throws PollFailure for a status, a body, a same-time capped read, a capped read that falls in both directions, a list that never settles or a time-in-status shape it does not take.
  */
 export async function fetchStatusEntries(input: {
   token: string;
@@ -383,13 +388,18 @@ export async function fetchStatusEntries(input: {
 }): Promise<{ entries: StatusEntry[]; cursor: number; truncated: boolean }> {
   const ids = new Set<string>();
   let cursor = input.since;
-  // The change times of every forward read of the pass, one pair per page, checked when the read stops at the cap.
+  // The change times of every forward page of the current read, one pair per page, checked when the read stops at the cap.
   let pageTimes: Array<{ min: number; max: number }> = [];
+  // Whether the query sends reverse=true. It turns over once when a capped read falls, so the pass rests on the order that worked and not on which order the provider gives either direction.
+  let reverse = true;
+  // The listings the pass has read, shared by both directions so a second read spends the same budget.
+  let listings = 0;
+  let truncated = false;
 
   const readPage = async (page: number, after: number, before: number | null): Promise<{ last: boolean; min: number | null; max: number | null }> => {
     const url =
       `${CLICKUP_API_BASE}/team/${encodeURIComponent(input.teamId)}/task` +
-      `?page=${page}&order_by=updated&reverse=true&subtasks=true&include_closed=true&date_updated_gt=${after}` +
+      `?page=${page}&order_by=updated${reverse ? '&reverse=true' : ''}&subtasks=true&include_closed=true&date_updated_gt=${after}` +
       (before === null ? '' : `&date_updated_lt=${before}`);
     const body = await getJson(url, input.token, input.fetch, input.sleep, input.now);
     if (!isPlainObject(body) || !Array.isArray(body.tasks)) throw new PollFailure('body');
@@ -410,43 +420,54 @@ export async function fetchStatusEntries(input: {
     return { last, min, max };
   };
 
-  // An edit or a deletion between two requests moves unread tasks to pages already read. A second
-  // read bounded at the newest change seen can only lose tasks, and a loss moves the rest to lower
-  // pages, so reading those pages from the last to the first meets every task that stayed. A task
-  // edited meanwhile lies past the bound, where the next listing starts. A listing of one page is
-  // one answer, so nothing can move within it and the pass ends there.
-  let truncated = false;
-  for (let listing = 0; ; listing += 1) {
-    if (listing === POLL_LISTING_LIMIT) throw new PollFailure('unsettled');
-    const after = cursor;
-    let last = 0;
+  // One whole read of the list in the current direction. It answers whether a capped read fell from page to page.
+  const readList = async (): Promise<boolean> => {
+    ids.clear();
+    cursor = input.since;
+    pageTimes = [];
+    truncated = false;
+    // An edit or a deletion between two requests moves unread tasks to pages already read. A second
+    // read bounded at the newest change seen can only lose tasks, and a loss moves the rest to lower
+    // pages, so reading those pages from the last to the first meets every task that stayed. A task
+    // edited meanwhile lies past the bound, where the next listing starts. A listing of one page is
+    // one answer, so nothing can move within it and the pass ends there.
     for (;;) {
-      const page = await readPage(last, after, null);
-      if (page.min !== null && page.max !== null) pageTimes.push({ min: page.min, max: page.max });
-      if (page.last) break;
-      last += 1;
-      if (last === POLL_PAGE_LIMIT) {
-        truncated = true;
-        break;
+      if (listings === POLL_LISTING_LIMIT) throw new PollFailure('unsettled');
+      listings += 1;
+      const after = cursor;
+      let last = 0;
+      for (;;) {
+        const page = await readPage(last, after, null);
+        if (page.min !== null && page.max !== null) pageTimes.push({ min: page.min, max: page.max });
+        if (page.last) break;
+        last += 1;
+        if (last === POLL_PAGE_LIMIT) {
+          truncated = true;
+          break;
+        }
       }
+      if (truncated) break;
+      if (last === 0) break;
+      const before = cursor + 1;
+      for (let page = last; page >= 0; page -= 1) await readPage(page, after, before);
     }
-    if (truncated) break;
-    if (last === 0) break;
-    const before = cursor + 1;
-    for (let page = last; page >= 0; page -= 1) await readPage(page, after, before);
-  }
 
-  if (truncated) {
-    // The cursor of a capped pass moves to just before the newest change read, so the read must hold
-    // more than one change time and the pages must not fall, or the next pass would repeat the same
-    // capped set or drop the tasks a list in another order holds behind the cap.
+    if (!truncated) return false;
+    // The cursor of a capped pass moves to just before the newest change read, so the read must hold more than one change time or its cursor could not move.
     const times = pageTimes.flatMap((page) => [page.min, page.max]);
     if (times.length > 0 && Math.min(...times) === Math.max(...times)) throw new PollFailure(SAME_TIME_WORD);
     for (let index = 1; index < pageTimes.length; index += 1) {
       const previous = pageTimes[index - 1];
       const current = pageTimes[index];
-      if (previous !== undefined && current !== undefined && current.min < previous.max) throw new PollFailure(PAGE_ORDER_WORD);
+      if (previous !== undefined && current !== undefined && current.min < previous.max) return true;
     }
+    return false;
+  };
+
+  // A capped read that falls may simply hold the other order the provider gives, so it is read once more without reverse=true and the pass goes on with that read. Only a read that falls in both directions refuses, and the direction that worked keeps for the rest of the pass.
+  if (await readList()) {
+    reverse = false;
+    if (await readList()) throw new PollFailure(PAGE_ORDER_WORD);
   }
 
   const entries: StatusEntry[] = [];

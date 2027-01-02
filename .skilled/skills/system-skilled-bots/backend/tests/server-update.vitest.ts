@@ -270,7 +270,7 @@ function recordFields(world: World, overrides: RecordFields = {}): RecordFields 
   return {
     VERSION: '1', COMPOSE_DIR: world.composeDir, VAULT_FORM: '0', WINDOW: '600',
     OLD_IMAGE_ID, NEW_IMAGE_ID, OLD_CHECKOUT_COMMIT: OLD_COMMIT, NEW_CHECKOUT_COMMIT: NEW_COMMIT,
-    HEARTBEAT_BEFORE: HB0, WATCHED_S: '0', PAUSED_S: '0', LAST_AT: String(T0),
+    HEARTBEAT_BEFORE: HB0, WATCHED_S: '0', PAUSED_S: '0', HOLD_S: '0', LAST_AT: String(T0),
     STEP: 'armed', TRIES: '0', NPM_NEEDED: '0', FAILED_PROOFS: 'none', RESULT: '',
     ...overrides,
   };
@@ -349,18 +349,21 @@ describe('proofs', () => {
 
 describe('pauses', () => {
   const held = { now: T0 + 700, outcome: 'paused', pausedS: '60' } as const;
-  const rows: Array<{ name: string; prepare: (w: World) => void; record?: RecordFields; now: number; outcome: 'paused' | 'rolled-back' | 'capped'; pausedS?: string }> = [
-    { ...held, name: 'pause: a live backup mark holds the countdown', prepare: (w) => writeFileSync(join(w.stateRoot, 'host-backup.0123456789ab.lock'), '') },
-    { ...held, name: 'pause: a restore staging folder holds the countdown', prepare: (w) => mkdirSync(join(w.stateRoot, '.state.restore-abc123')) },
+  const rows: Array<{ name: string; prepare: (w: World) => void; record?: RecordFields; now: number; outcome: 'paused' | 'rolled-back' | 'capped'; pausedS?: string; holdS?: string }> = [
+    { ...held, pausedS: '0', holdS: '60', name: 'pause: a live backup mark holds the countdown on its own hold count', prepare: (w) => writeFileSync(join(w.stateRoot, 'host-backup.0123456789ab.lock'), '') },
+    { ...held, pausedS: '0', holdS: '60', name: 'pause: a restore staging folder holds the countdown on its own hold count', prepare: (w) => mkdirSync(join(w.stateRoot, '.state.restore-abc123')) },
     { ...held, name: 'pause: a standby role holds the countdown', prepare: (w) => writeFileSync(join(w.stateRoot, 'host.json'), '{"name":"h","role":"standby"}\n') },
     { ...held, name: 'pause: a locked vault holds the countdown', prepare: (w) => stub(join(w.root, 'usr', 'local', 'sbin'), 'server-vault', "#!/bin/sh\nprintf 'locked\\n'\n") },
     { ...held, name: 'pause: the planned stop pause file holds the countdown', prepare: (w) => writeFileSync(join(w.varDir, 'host-update-pause.lock'), '') },
     { ...held, name: 'pause: an exited bots container holds the countdown and a backward clock adds nothing', prepare: (w) => ctl(w, 'c-state', 'exited\n'), record: { LAST_AT: String(T0 + 5000) }, pausedS: '0' },
     { name: 'pause: a restarting container is no pause and the window rollback runs', prepare: (w) => { proofsPassing(w); ctl(w, 'c-state', 'restarting\n'); ctl(w, 'c-health', 'starting\n'); ctl(w, 'c-image', `${OLD_IMAGE_ID}\n`); }, record: { WATCHED_S: '600' }, now: T0 + 30, outcome: 'rolled-back' },
     { name: 'pause: all pauses together past 24 hours stop the timer with never-proved and no rollback', prepare: (w) => writeFileSync(join(w.varDir, 'host-update-pause.lock'), ''), record: { PAUSED_S: '86400' }, now: T0 + 700, outcome: 'capped' },
+    { name: 'pause: a backup mark past the cap is ignored and the window rollback runs', prepare: (w) => writeFileSync(join(w.stateRoot, 'host-backup.0123456789ab.lock'), ''), record: { PAUSED_S: '86400', HOLD_S: '86400', WATCHED_S: '600' }, now: T0 + 30, outcome: 'rolled-back' },
+    { name: 'pause: a restore staging folder past the cap is ignored and the window rollback runs', prepare: (w) => mkdirSync(join(w.stateRoot, '.state.restore-abc123')), record: { PAUSED_S: '86400', HOLD_S: '86400', WATCHED_S: '600' }, now: T0 + 30, outcome: 'rolled-back' },
+    { name: 'pause: a backup mark past the cap together with a pause file still holds', prepare: (w) => { writeFileSync(join(w.stateRoot, 'host-backup.0123456789ab.lock'), ''); writeFileSync(join(w.varDir, 'host-update-pause.lock'), ''); }, record: { HOLD_S: '86400' }, now: T0 + 700, outcome: 'paused', pausedS: '60' },
   ];
 
-  it.each(rows)('$name', ({ prepare, record, now, outcome, pausedS }) => {
+  it.each(rows)('$name', ({ prepare, record, now, outcome, pausedS, holdS }) => {
     const world = trackedWorld();
     armWorld(world, record);
     if (outcome === 'paused') proofsPassing(world);
@@ -383,7 +386,9 @@ describe('pauses', () => {
     }
     expect(readReport(world)).toBeNull();
     // 700 seconds past the last check clamp to two check intervals, and a backward clock clamps to 0
-    expect(readRecord(world)).toMatchObject({ WATCHED_S: '0', STEP: 'armed', LAST_AT: String(now), PAUSED_S: pausedS });
+    const readBack = readRecord(world);
+    expect(readBack).toMatchObject({ WATCHED_S: '0', STEP: 'armed', LAST_AT: String(now), PAUSED_S: pausedS });
+    if (holdS !== undefined) expect(readBack.HOLD_S).toBe(holdS);
   });
 });
 
@@ -624,7 +629,7 @@ describe('check', () => {
     expect(readRecord(world).STEP).toBe('armed');
   });
 
-  it('stays off by default and lets nothing planted in the state root steer a check', () => {
+  it('stays off by default and a record, a report or a pause file planted in the state root steers nothing', () => {
     const open = trackedWorld();
     const idle = runUpdate(open, ['check'], { now: T0 });
     expect(idle.status).toBe(0);

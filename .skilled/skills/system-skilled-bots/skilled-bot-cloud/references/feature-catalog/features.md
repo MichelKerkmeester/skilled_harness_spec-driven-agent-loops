@@ -1,7 +1,7 @@
 ---
 title: "skilled-bot-cloud: Cloud agent work"
 description: "Feature catalog for the cloud agent work category of the skilled-bot-cloud skill."
-version: 1.0.6.0
+version: 1.0.7.0
 importance_tier: "normal"
 contextType: "general"
 trigger_phrases:
@@ -98,7 +98,7 @@ A bot is written as a `BOT.md` and repeats on a schedule or an event. This mode 
 
 - `remove` stops the session and proves it ended, then compares a fingerprint of every ref, stash, worktree and changed or ignored file.
 - Work the Mac does not have is named first and needs a clear yes or fails closed in an agent shell.
-- It removes the job copy, its trust entry, its record and its bare refs.
+- It removes the job copy, its trust entries for Claude Code, Codex and Pi, its record and its bare refs.
 
 #### The app switch
 
@@ -259,7 +259,7 @@ Use this to pull a job's commits back to this Mac and to delete the job copy on 
 - Files the copy setup made and files under a throwaway list the project tracks do not count as loss.
 - With loss and without `--yes` it asks `Type yes to remove <job> anyway: ` only on a terminal. With no terminal or with an answer other than yes it exits 2 with `bots cloud: nothing was removed. Run bots cloud remove <job> --yes to remove it anyway.` and removes nothing.
 - With a yes the server stops the session and proves it ended and recomputes the fingerprint. A changed job exits 2 with `bots cloud: the job changed on the server. Nothing was removed. Run bots cloud list and try again.`
-- A matching fingerprint deletes the session entries and the job copy and its trust entry and its record and the bare refs for the job. Success prints `removed <job>.` and exits 0.
+- A matching fingerprint deletes the session entries and the job copy and its trust entries for Claude Code, Codex and Pi and its record and the bare refs for the job. Success prints `removed <job>.` and exits 0.
 
 ### Limits
 
@@ -328,7 +328,7 @@ bots cloud app off
 #### The reserved name
 
 - The name `app` stays reserved. A start with `--name app` exits 2 with `bots cloud: app is a reserved job name. Run bots cloud app on to switch the Claude app server on.`
-- Fetch and remove treat `app` like any other job. Remove of `app` also deletes the switch file along with the copy and record and trust entry and bare refs.
+- Fetch and remove treat `app` like any other job. Remove of `app` also deletes the switch file along with the copy and record and trust entries for Claude Code, Codex and Pi and bare refs.
 
 ### Limits
 

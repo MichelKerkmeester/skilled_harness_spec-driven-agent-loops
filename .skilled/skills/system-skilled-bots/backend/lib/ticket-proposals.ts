@@ -9,7 +9,7 @@
 // process alone and takes the step to sending under the state lock.
 
 import { createHash, randomBytes } from 'node:crypto';
-import { lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, type Dirent, type Stats } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync, type Dirent, type Stats } from 'node:fs';
 import { join, sep } from 'node:path';
 
 import { withStateLock } from './channel.js';
@@ -215,13 +215,62 @@ export function setTicketFolder(stateRoot: string, identity: string, botId: stri
   });
 }
 
-/** Whether the candidate resolves inside the folder, so a link leading out is not followed. */
-function insideFolder(folderReal: string, candidate: string): boolean {
+/** One note read through one descriptor: its text and the size the descriptor reported. */
+interface NoteRead {
+  text: string;
+  size: number;
+}
+
+/**
+ * Read one note through one descriptor, so the file that was checked is the file that is read.
+ * The path must resolve inside the folder and name a plain file. The checked real path is opened
+ * rather than the given path, so a link to a plain file inside the folder is read while a link
+ * that leads out of the folder is refused. O_NOFOLLOW makes the open fail when a link is swapped
+ * in at the checked path after the check, instead of following it. O_NONBLOCK keeps a pipe
+ * swapped in there from hanging the open or the read, because a nonblocking open returns at once
+ * and the descriptor check below refuses what is not a plain file. The opened descriptor must
+ * still be the checked file, by device and inode, and the path must still resolve where the check
+ * saw it, so a parent folder swapped in after the check is refused too. At most the size the
+ * descriptor reported is read, within the byte budget the caller passes. Returns null when the
+ * note cannot be read safely, and the caller skips or refuses it.
+ */
+function readNoteFile(folderReal: string, path: string, byteBudget: number): NoteRead | null {
+  let real: string;
+  let checked: Stats;
   try {
-    const real = realpathSync(candidate);
-    return real === folderReal || real.startsWith(folderReal + sep);
+    real = realpathSync(path);
+    if (real !== folderReal && !real.startsWith(folderReal + sep)) return null;
+    checked = statSync(real);
+    if (!checked.isFile()) return null;
   } catch {
-    return false;
+    return null;
+  }
+  let fd: number;
+  try {
+    fd = openSync(real, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch {
+    return null;
+  }
+  try {
+    const opened = fstatSync(fd);
+    if (!opened.isFile()) return null;
+    // The opened file must be the checked one and the path must still resolve where the check
+    // saw it, so a link or a parent folder swapped in after the check is refused rather than read.
+    const now = statSync(real);
+    if (realpathSync(path) !== real || now.dev !== opened.dev || now.ino !== opened.ino || opened.dev !== checked.dev || opened.ino !== checked.ino) return null;
+    if (opened.size > byteBudget) return null;
+    const buffer = Buffer.alloc(opened.size);
+    let total = 0;
+    while (total < buffer.length) {
+      const count = readSync(fd, buffer, total, buffer.length - total, null);
+      if (count === 0) break;
+      total += count;
+    }
+    return { text: buffer.toString('utf8', 0, total), size: opened.size };
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
   }
 }
 
@@ -231,7 +280,7 @@ interface ScanFile {
   bytes: number;
 }
 
-/** The supported notes of the folder, read once each. Plain files and links to plain files only, so a pipe cannot hang the read. A name that could leave the untrusted block or forge a runner marker refuses the scan by name. */
+/** The supported notes of the folder, read once each through one descriptor. Plain files and links to plain files inside the folder only, so a link cannot steer the read out of the folder and a pipe cannot hang it. A name that could leave the untrusted block or forge a runner marker refuses the scan by name. */
 function scanFiles(folder: string, botId: string): Result<ScanFile[]> {
   let folderReal: string;
   let entries: Dirent[];
@@ -246,19 +295,12 @@ function scanFiles(folder: string, botId: string): Result<ScanFile[]> {
     const name = entry.name;
     if (entry.isDirectory() || name.startsWith('.')) continue;
     if (!TICKET_NOTE_EXTENSIONS.some((extension) => name.toLowerCase().endsWith(extension))) continue;
-    const path = join(folder, name);
-    if (!insideFolder(folderReal, path)) continue;
-    let text: string;
-    try {
-      if (!statSync(path).isFile()) continue;
-      if (NOTE_NAME_UNSAFE.test(name) || findHiddenCharacter(name) !== null) {
-        return refusal('tickets-note-name-invalid', `${name} holds a character the untrusted label cannot carry. Rename the note and run the check again`);
-      }
-      text = readFileSync(path, 'utf8');
-    } catch {
-      continue;
+    if (NOTE_NAME_UNSAFE.test(name) || findHiddenCharacter(name) !== null) {
+      return refusal('tickets-note-name-invalid', `${name} holds a character the untrusted label cannot carry. Rename the note and run the check again`);
     }
-    files.push({ name, digest: createHash('sha256').update(text, 'utf8').digest('hex'), bytes: Buffer.byteLength(text, 'utf8') });
+    const note = readNoteFile(folderReal, join(folder, name), Infinity);
+    if (note === null) continue;
+    files.push({ name, digest: createHash('sha256').update(note.text, 'utf8').digest('hex'), bytes: Buffer.byteLength(note.text, 'utf8') });
   }
   files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   return { ok: true, value: files };
@@ -283,9 +325,12 @@ export function checkTickets(stateRoot: string, identity: string, botId: string)
     let added = 0;
     for (const file of candidates) {
       if (Object.keys(pending).length >= TICKET_SCAN_FILE_LIMIT) break;
-      if (bytes + file.bytes > TICKET_SCAN_BYTES_LIMIT) continue;
+      // A note already pending was counted in the loop above, so only a new note adds its bytes,
+      // and a note too large ever to fit is left out either way, so the refusal below still names it.
+      const counted = pending[file.name] !== undefined;
+      if (counted ? file.bytes > TICKET_SCAN_BYTES_LIMIT : bytes + file.bytes > TICKET_SCAN_BYTES_LIMIT) continue;
       pending[file.name] = file.digest;
-      bytes += file.bytes;
+      if (!counted) bytes += file.bytes;
       added += 1;
       changed = true;
     }
@@ -319,7 +364,7 @@ function redactionForms(known: KnownSecrets): SecretForm[] {
   return forms;
 }
 
-/** Render every pending note as one untrusted block, with the known secrets redacted out of it and its own tag tokens escaped, so a note can neither close its block nor forge another. The read keeps the scan's bounds, so a note that grew after the scan cannot print more than the scan allowed. A note that now resolves outside the folder is left out. */
+/** Render every pending note as one untrusted block, with the known secrets redacted out of it and its own tag tokens escaped, so a note can neither close its block nor forge another. A note whose body holds a character a terminal does not show is left out with one plain line in its place, because nobody may read text they cannot see and one pasted character must not stall the read of every note. One byte order mark at the very start is removed before that check, because Windows text files carry it there. Each note is read through one descriptor within the scan's byte bound, so a note that grew after the scan cannot print more than the scan allowed, and a link that leads out of the folder is refused. */
 export function readTicketNotes(stateRoot: string, identity: string, botId: string, known: KnownSecrets): Result<{ text: string }> {
   const read = readTicketState(stateRoot, identity, botId);
   if (!read.ok) return read;
@@ -336,17 +381,17 @@ export function readTicketNotes(stateRoot: string, identity: string, botId: stri
   let bytes = 0;
   for (const name of Object.keys(state.pending).sort()) {
     if (blocks.length >= TICKET_SCAN_FILE_LIMIT) break;
-    const path = join(state.folder, name);
-    if (!insideFolder(folderReal, path)) continue;
-    let text: string;
-    try {
-      const size = statSync(path).size;
-      if (bytes + size > TICKET_SCAN_BYTES_LIMIT) continue;
-      text = readFileSync(path, 'utf8');
-      bytes += size;
-    } catch {
+    const note = readNoteFile(folderReal, join(state.folder, name), TICKET_SCAN_BYTES_LIMIT - bytes);
+    if (note === null) continue;
+    // One byte order mark at the very start is normal in Windows text files, so it is removed before the check.
+    const text = note.text.startsWith('\uFEFF') ? note.text.slice(1) : note.text;
+    const hidden = findHiddenCharacter(text);
+    if (hidden !== null) {
+      // Only this note is left out, so one pasted character cannot stall the read of every note.
+      blocks.push(`<ticket-notes file="${name}">\n${TICKET_NOTES_UNTRUSTED_LABEL}\nThis note was not read. It holds ${hidden.codePoint} on line ${hidden.line}. The note is read again after the character is removed.\n</ticket-notes>`);
       continue;
     }
+    bytes += note.size;
     const safe = redact(text).text.replace(/<(\/?)ticket-notes(?=[\s>\/]|$)/gi, '&lt;$1ticket-notes');
     blocks.push(`<ticket-notes file="${name}">\n${TICKET_NOTES_UNTRUSTED_LABEL}\n${safe}\n</ticket-notes>`);
   }
@@ -376,7 +421,7 @@ function makeRoom(state: TicketState, incoming: number): Result<never> | null {
   return null;
 }
 
-/** Judge one proposal list against the pending notes, under the state lock. The first defect refuses the whole list and nothing is written, so a half-valid list never lands. A duplicate normal title is dropped silently. On success the proposals join the state, every pending note moves to seen with its check-time digest and the caller removes the proposal file. */
+/** Judge one proposal list against the pending notes, under the state lock. The first defect refuses the whole list and nothing is written, so a half-valid list never lands. A duplicate normal title is dropped silently, before its source is judged, so a retry of a list that already landed changes nothing. On success the proposals join the state, every pending note moves to seen with its check-time digest and the proposal file is deleted; a delete that fails leaves the file behind but never costs the result. */
 export function collectTicketProposals(input: { stateRoot: string; identity: string; botId: string; filePath: string; known: KnownSecrets }): Result<{ proposed: number; dropped: number }> {
   const { stateRoot, identity, botId, filePath, known } = input;
   let stat: Stats;
@@ -423,21 +468,15 @@ export function collectTicketProposals(input: { stateRoot: string; identity: str
       const title = entry.title as string;
       const sentence = entry.sentence as string;
       const source = entry.source as string;
-      if (!isFileName(source) || state.pending[source] === undefined) return refusal('tickets-source-unknown', `${source} is not one of the pending notes`);
-      const sourcePath = join(folder, source);
-      if (!insideFolder(folderReal, sourcePath)) return refusal('tickets-source-unread', `${source} does not resolve inside the notes folder`);
-      let content: string;
-      try {
-        content = readFileSync(sourcePath, 'utf8');
-      } catch {
-        return refusal('tickets-source-unread', `${source} could not be read`);
-      }
-      if (!content.includes(sentence)) return refusal('tickets-sentence-mismatch', `the sentence does not occur verbatim in ${source}. Quote the sentence exactly as it stands`);
       const normal = normalizeTicketTitle(title);
       if (taken.has(normal)) {
         dropped += 1;
         continue;
       }
+      if (!isFileName(source) || state.pending[source] === undefined) return refusal('tickets-source-unknown', `${source} is not one of the pending notes`);
+      const note = readNoteFile(folderReal, join(folder, source), Infinity);
+      if (note === null) return refusal('tickets-source-unread', `${source} could not be read inside the notes folder`);
+      if (!note.text.includes(sentence)) return refusal('tickets-sentence-mismatch', `the sentence does not occur verbatim in ${source}. Quote the sentence exactly as it stands`);
       const room = makeRoom(state, accepted.length + 1);
       if (room !== null) return room;
       taken.add(normal);
@@ -451,7 +490,13 @@ export function collectTicketProposals(input: { stateRoot: string; identity: str
     state.pending = {};
     return { ok: true, value: { next: state, value: { proposed: accepted.length, dropped } } };
   });
-  if (collected.ok) rmSync(filePath, { force: true });
+  if (collected.ok) {
+    // The result is already saved, so a failed delete must not throw it away. A retry of the
+    // leftover file drops every entry as a duplicate and deletes it then.
+    try {
+      rmSync(filePath, { force: true });
+    } catch {}
+  }
   return collected;
 }
 

@@ -9,7 +9,7 @@
 // cli-tickets.vitest.ts calls the library directly.
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -207,6 +207,31 @@ describe('scan', () => {
     // Nothing pends, so no run starts on a note whose name cannot be carried safely.
     expect(stateOf(stateRoot).pending).toEqual({});
   });
+
+  it('reads a link to a plain file inside the folder and refuses a link that leads out', () => {
+    const { stateRoot, notes } = setup();
+    writeFileSync(join(notes, 'real.md'), NOTE);
+    symlinkSync(join(notes, 'real.md'), join(notes, 'linked.md'));
+    const outside = tempDir('bots-tickets-outside-');
+    writeFileSync(join(outside, 'outside.md'), NOTE);
+    symlinkSync(join(outside, 'outside.md'), join(notes, 'out.md'));
+    const checked = checkTickets(stateRoot, IDENTITY, BOT);
+    expect(checked.ok && checked.value.pending).toEqual(['linked.md', 'real.md']);
+    const read = readTicketNotes(stateRoot, IDENTITY, BOT, new Map());
+    expect(read.ok && read.value.text).toContain('<ticket-notes file="linked.md">');
+    expect(read.ok && read.value.text).toContain('<ticket-notes file="real.md">');
+    expect(read.ok ? read.value.text : '').not.toContain('out.md');
+  });
+
+  it('counts an edited pending note once against the byte limit', () => {
+    const { stateRoot, notes } = setup();
+    pend(stateRoot, notes, { 'noteA.md': 'x'.repeat(60000) });
+    writeFileSync(join(notes, 'noteA.md'), `${'x'.repeat(60000)}y`);
+    writeFileSync(join(notes, 'noteB.md'), 'z'.repeat(90000));
+    // Together the two notes hold 150001 bytes, under the 204800 byte limit, so both wait.
+    const checked = checkTickets(stateRoot, IDENTITY, BOT);
+    expect(checked.ok && checked.value.pending).toEqual(['noteA.md', 'noteB.md']);
+  });
 });
 
 describe('state', () => {
@@ -304,6 +329,40 @@ describe('collect', () => {
     const returning = collect(stateRoot, [{ title: 'Send the list', sentence: SENTENCE, source: 'standup.md' }]);
     expect(returning).toMatchObject({ ok: true, value: { proposed: 0, dropped: 1 } });
   });
+
+  it('keeps the collected result when the proposal file cannot be deleted', () => {
+    const { stateRoot, notes } = setup();
+    pend(stateRoot, notes, { 'standup.md': NOTE });
+    const dir = tempDir('bots-tickets-drop-');
+    const file = join(dir, 'proposed.json');
+    writeFileSync(file, `${JSON.stringify([{ title: 'Send the list', sentence: SENTENCE, source: 'standup.md' }])}\n`);
+    // A read-only folder refuses the delete, the way a full or locked one would.
+    chmodSync(dir, 0o555);
+    try {
+      const collected = collectTicketProposals({ stateRoot, identity: IDENTITY, botId: BOT, filePath: file, known: new Map() });
+      expect(collected).toMatchObject({ ok: true, value: { proposed: 1 } });
+      expect(stateOf(stateRoot).proposals).toHaveLength(1);
+      expect(existsSync(file)).toBe(true);
+    } finally {
+      chmodSync(dir, 0o755);
+    }
+  });
+
+  it('treats a retry of an already collected proposal file as harmless', () => {
+    const { stateRoot, notes } = setup();
+    pend(stateRoot, notes, { 'standup.md': NOTE });
+    const dir = tempDir('bots-tickets-drop-');
+    const file = join(dir, 'proposed.json');
+    const list = `${JSON.stringify([{ title: 'Send the list', sentence: SENTENCE, source: 'standup.md' }])}\n`;
+    writeFileSync(file, list);
+    const first = collectTicketProposals({ stateRoot, identity: IDENTITY, botId: BOT, filePath: file, known: new Map() });
+    expect(first).toMatchObject({ ok: true, value: { proposed: 1 } });
+    // The leftover file of a failed delete comes back for a retry.
+    writeFileSync(file, list);
+    const retry = collectTicketProposals({ stateRoot, identity: IDENTITY, botId: BOT, filePath: file, known: new Map() });
+    expect(retry).toMatchObject({ ok: true, value: { proposed: 0, dropped: 1 } });
+    expect(stateOf(stateRoot).proposals).toHaveLength(1);
+  });
 });
 
 describe('read', () => {
@@ -331,6 +390,33 @@ describe('read', () => {
     expect(read.ok).toBe(true);
     const text = read.ok ? read.value.text : '';
     expect(Buffer.byteLength(text, 'utf8')).toBeLessThanOrEqual(TICKET_SCAN_BYTES_LIMIT);
+  });
+
+  it('leaves out a note with a hidden character and still reads the other notes', () => {
+    const { stateRoot, notes } = setup();
+    pend(stateRoot, notes, { 'standup.md': `${NOTE}Look\u200B here.\n`, 'second.md': `${NOTE}Ship it \u{1F680}\u{FE0F}.\n` });
+    const read = readTicketNotes(stateRoot, IDENTITY, BOT, new Map());
+    expect(read.ok).toBe(true);
+    const text = read.ok ? read.value.text : '';
+    // The hidden note keeps its block and the label, but one plain line stands in place of its text.
+    expect(text).toContain('<ticket-notes file="standup.md">');
+    expect(text).toContain('This note was not read. It holds U+200B on line 4. The note is read again after the character is removed.');
+    expect(text).not.toContain('Look');
+    // The second note is read as usual, a normal emoji included.
+    expect(text).toContain('<ticket-notes file="second.md">');
+    expect(text).toContain(SENTENCE);
+    expect(text).toContain('\u{1F680}');
+  });
+
+  it('reads a file that starts with a byte order mark', () => {
+    const { stateRoot, notes } = setup();
+    pend(stateRoot, notes, { 'standup.md': `\uFEFF${NOTE}` });
+    const read = readTicketNotes(stateRoot, IDENTITY, BOT, new Map());
+    expect(read.ok).toBe(true);
+    const text = read.ok ? read.value.text : '';
+    expect(text).toContain(SENTENCE);
+    expect(text).not.toContain('\uFEFF');
+    expect(text).not.toContain('This note was not read');
   });
 });
 

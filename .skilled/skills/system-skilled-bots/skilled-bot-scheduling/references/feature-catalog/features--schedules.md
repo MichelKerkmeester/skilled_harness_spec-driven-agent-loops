@@ -1,7 +1,7 @@
 ---
 title: "skilled-bot-scheduling: Scheduling"
 description: "Feature catalog for the scheduling category of the skilled-bot-scheduling skill."
-version: 1.0.29.0
+version: 1.0.30.0
 importance_tier: "normal"
 contextType: "general"
 trigger_phrases:
@@ -445,7 +445,7 @@ State data is never put back by itself.
 
 After the yes it tags the old image as `skilled-bots:before-upgrade`, arms the `bots-update-check` systemd timer with its units and writes the pending record `host-update.lock` in `/var/lib/server-update` at mode 0600 with the old image and the old checkout commits.
 
-That folder is root owned at mode 0700 and nothing the script writes stands in the state root, so nothing a bot writes there can steer the check.
+That folder is root owned at mode 0700 and nothing the script writes stands in the state root. A bot can write the backup, restore and standby marks there, and they can hold the countdown.
 
 The record stands on disk before the first container change, so a stop at any point leaves a way back.
 
@@ -489,11 +489,11 @@ A host with no pending update runs no timer and the check reads and writes nothi
 
 ### Limits
 
-A pause holds the countdown and never rolls back: a live backup mark, a restore staging folder, a standby role, a locked vault, the pause file `host-update-pause.lock` in `/var/lib/server-update` or a `bots` container in state `exited`.
+A pause holds the countdown and never rolls back: a live backup mark, a restore staging folder, a standby role, a locked vault, the pause file `host-update-pause.lock` in `/var/lib/server-update` or a `bots` container in state `exited`. A backup or restore mark holds the countdown for 24 hours at most and is then ignored.
 
 A `restarting` container is no pause.
 
-All pauses together past 24 hours stop the timer with a report that the update was never proved.
+The other pauses end the watch as never proved after 24 hours together.
 
 When the docker daemon does not answer, a check does nothing, counts no try and says so in one line.
 

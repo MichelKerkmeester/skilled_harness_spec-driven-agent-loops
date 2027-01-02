@@ -1,7 +1,7 @@
 ---
 title: BOT-216 -- Remove names unfetched work first
 description: This scenario validates cloud remove for `BOT-216`. It focuses on naming work this Mac does not have and failing closed with no terminal.
-version: 1.0.4.0
+version: 1.0.5.0
 ---
 
 # BOT-216 -- Remove names unfetched work first
@@ -40,7 +40,7 @@ Operators run the exact prompt and command sequence for `BOT-216` and confirm th
 
 - Prompt: `Remove that server job but stop and tell me first if this Mac is missing any of its work.`
 
-> **Cost and effect.** Every step contacts the server over ssh. The first remove stops nothing and deletes nothing when it refuses. The second remove stops the job session on the server and deletes its copy and record and trust entry. The block redirects stdin from empty input on purpose. That redirect is what proves the fail-closed path with no terminal. Never add `--yes` in this scenario. The cleanup deletes the Mac ref the fetch made.
+> **Cost and effect.** Every step contacts the server over ssh. The first remove stops nothing and deletes nothing when it refuses. The second remove stops the job session on the server and deletes its copy and record and trust entries for Claude Code, Codex and Pi. The block redirects stdin from empty input on purpose. That redirect is what proves the fail-closed path with no terminal. Never add `--yes` in this scenario. The cleanup deletes the Mac ref the fetch made.
 
 ### Commands
 

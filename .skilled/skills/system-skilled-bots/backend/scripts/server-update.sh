@@ -5,9 +5,13 @@
 # Puts a server update on a Docker host to the proof. apply prints the
 # exact commands and waits for one typed yes, and nothing changes before
 # it. The record, the report and the pause file stand in
-# /var/lib/server-update (root, mode 0700), never in the state root, so
-# nothing a bot writes there can steer the check. Units and timer first,
-# then the record, then the first container change, all under one lock.
+# /var/lib/server-update (root, mode 0700), out of reach of the bots.
+# Backup, restore and standby marks are read from the state root, which
+# a bot can write, and they can hold the countdown. The health and
+# heartbeat proofs come from the bots container too, so the watch
+# protects against a faulty version and not against a hostile process
+# inside that container. Units and timer first, then the record, then
+# the first container change, all under one lock.
 # No commit is read from the host checkout: in the container the script
 # fetches, takes the upstream branch commit, writes it into the record
 # and merges --ff-only to exactly that commit. The two npm ci run after
@@ -39,7 +43,9 @@ readonly STATE_DIR="${ROOT}/var/lib/server-update"
 readonly RECORD_NAME="host-update.lock" PAUSE_NAME="host-update-pause.lock" REPORT_NAME="host-update-report.json"
 readonly OLD_TAG="skilled-bots:before-upgrade" UNIT_SERVICE="bots-update-check.service" UNIT_TIMER="bots-update-check.timer"
 readonly DEFAULT_WINDOW=600 CHECK_EVERY=30 LOCK_WAIT=60
-# All pauses together may hold the countdown for 24 hours at most.
+# A backup or restore mark holds the countdown for 24 hours at most and is then
+# ignored, so the proofs decide again and a failing version is rolled back. The
+# other pauses together end the watch as never-proved past 24 hours.
 readonly PAUSE_CAP=86400
 # A failed rollback step is tried at most this many times.
 readonly MAX_TRIES=5
@@ -59,7 +65,7 @@ STATE_ROOT="" COMPOSE_DIR="" VAULT_FORM=0 WINDOW="$DEFAULT_WINDOW" delta=0
 RECORD="" REPORT="" PAUSE_FILE="" C_ID="" C_STATE="" C_IMAGE="" C_HEALTH=""
 # Record fields, all read back as data and never run as code.
 R_VERSION="" R_COMPOSE_DIR="" R_VAULT_FORM="" R_WINDOW="" R_OLD_IMAGE_ID="" R_NEW_IMAGE_ID=""
-R_OLD_COMMIT="" R_NEW_COMMIT="" R_HEARTBEAT_BEFORE="" R_WATCHED_S="" R_PAUSED_S="" R_LAST_AT=""
+R_OLD_COMMIT="" R_NEW_COMMIT="" R_HEARTBEAT_BEFORE="" R_WATCHED_S="" R_PAUSED_S="" R_HOLD_S="" R_LAST_AT=""
 R_STEP="" R_TRIES="" R_NPM_NEEDED="" R_FAILED_PROOFS="" R_RESULT=""
 say() { printf '%s: %s\n' "$NAME" "$1" >&2; }
 refuse() { say "$1"; exit 4; }
@@ -111,10 +117,11 @@ compose() {
     fi
 }
 cg() { compose exec -T bots git -C "$CONTAINER_CHECKOUT" "$@"; }
+# A missing hold count reads as zero, so a record written before the counter existed stays valid.
 load_record() {
     local line=""
     R_VERSION="" R_COMPOSE_DIR="" R_VAULT_FORM="" R_WINDOW="" R_OLD_IMAGE_ID="" R_NEW_IMAGE_ID="" R_OLD_COMMIT="" R_NEW_COMMIT=""
-    R_HEARTBEAT_BEFORE="" R_WATCHED_S="" R_PAUSED_S="" R_LAST_AT="" R_STEP="" R_TRIES="" R_NPM_NEEDED="" R_FAILED_PROOFS="" R_RESULT=""
+    R_HEARTBEAT_BEFORE="" R_WATCHED_S="" R_PAUSED_S="" R_HOLD_S="0" R_LAST_AT="" R_STEP="" R_TRIES="" R_NPM_NEEDED="" R_FAILED_PROOFS="" R_RESULT=""
     while IFS= read -r line || [[ -n "$line" ]]; do
         case "$line" in
             VERSION=*) R_VERSION="${line#*=}" ;;
@@ -128,6 +135,7 @@ load_record() {
             HEARTBEAT_BEFORE=*) R_HEARTBEAT_BEFORE="${line#*=}" ;;
             WATCHED_S=*) R_WATCHED_S="${line#*=}" ;;
             PAUSED_S=*) R_PAUSED_S="${line#*=}" ;;
+            HOLD_S=*) R_HOLD_S="${line#*=}" ;;
             LAST_AT=*) R_LAST_AT="${line#*=}" ;;
             STEP=*) R_STEP="${line#*=}" ;;
             TRIES=*) R_TRIES="${line#*=}" ;;
@@ -144,7 +152,7 @@ validate_record() {
     [[ "$R_VAULT_FORM" =~ ^[01]$ && "$R_NPM_NEEDED" =~ ^[01]$ && "$R_WINDOW" =~ $RE_EPOCH && "$R_TRIES" =~ $RE_EPOCH ]] || return 1
     [[ "$R_OLD_IMAGE_ID" =~ $RE_IMAGE_ID && "$R_NEW_IMAGE_ID" =~ $RE_IMAGE_ID && "$R_OLD_COMMIT" =~ $RE_HEX40 && "$R_NEW_COMMIT" =~ $RE_HEX40 ]] || return 1
     [[ "$R_HEARTBEAT_BEFORE" == "none" || "$R_HEARTBEAT_BEFORE" =~ $RE_ISO ]] || return 1
-    [[ "$R_WATCHED_S" =~ $RE_EPOCH && "$R_PAUSED_S" =~ $RE_EPOCH && "$R_LAST_AT" =~ $RE_EPOCH ]] || return 1
+    [[ "$R_WATCHED_S" =~ $RE_EPOCH && "$R_PAUSED_S" =~ $RE_EPOCH && "$R_HOLD_S" =~ $RE_EPOCH && "$R_LAST_AT" =~ $RE_EPOCH ]] || return 1
     case "$R_STEP" in
         armed | retag | checkout | npm | up | restart | done) ;;
         *) return 1 ;;
@@ -157,7 +165,7 @@ write_record() {
     {
         printf 'VERSION=1\nCOMPOSE_DIR=%s\nVAULT_FORM=%s\nWINDOW=%s\n' "$R_COMPOSE_DIR" "$R_VAULT_FORM" "$R_WINDOW"
         printf 'OLD_IMAGE_ID=%s\nNEW_IMAGE_ID=%s\nOLD_CHECKOUT_COMMIT=%s\nNEW_CHECKOUT_COMMIT=%s\n' "$R_OLD_IMAGE_ID" "$R_NEW_IMAGE_ID" "$R_OLD_COMMIT" "$R_NEW_COMMIT"
-        printf 'HEARTBEAT_BEFORE=%s\nWATCHED_S=%s\nPAUSED_S=%s\nLAST_AT=%s\n' "$R_HEARTBEAT_BEFORE" "$R_WATCHED_S" "$R_PAUSED_S" "$R_LAST_AT"
+        printf 'HEARTBEAT_BEFORE=%s\nWATCHED_S=%s\nPAUSED_S=%s\nHOLD_S=%s\nLAST_AT=%s\n' "$R_HEARTBEAT_BEFORE" "$R_WATCHED_S" "$R_PAUSED_S" "$R_HOLD_S" "$R_LAST_AT"
         printf 'STEP=%s\nTRIES=%s\nNPM_NEEDED=%s\nFAILED_PROOFS=%s\nRESULT=%s\n' "$R_STEP" "$R_TRIES" "$R_NPM_NEEDED" "$R_FAILED_PROOFS" "$R_RESULT"
     } >"$tmp"
     chmod 600 "$tmp"
@@ -222,11 +230,13 @@ stop_timer() {
     rm -f "${UNITS:?}/${UNIT_SERVICE}" "${UNITS:?}/${UNIT_TIMER}"
     systemctl daemon-reload >/dev/null 2>&1 || true
 }
-# Prints the name of the first pause that holds, or nothing. A pause never rolls back: a live host-backup mark, a restore staging folder, a standby role, a locked vault, the planned stop pause file or a bots container in state exited. What is read from the state root stays data, and only a plain file that is no link is read. A restarting container is no pause.
+# Prints the name of the first pause that holds, or nothing. The sources are a live host-backup mark, a restore staging folder, a standby role, a locked vault, the planned stop pause file and a bots container in state exited. A backup or restore mark holds only until its hold count reaches the pause cap and is ignored from then on, so the pauses behind it are still seen and the proofs decide again. A pause itself never rolls back. What is read from the state root stays data, and only a plain file that is no link is read. A restarting container is no pause.
 pause_holding() {
-    local base=""
+    local base="" hold_full=0
+    (( 10#$R_HOLD_S >= PAUSE_CAP )) && hold_full=1
     for base in "$STATE_ROOT"/* "$STATE_ROOT"/.[!.]*; do
         [[ -e "$base" && ! -L "$base" ]] || continue
+        (( hold_full == 0 )) || continue
         base="${base##*/}"
         [[ "$base" =~ $RE_HOLD_NAME ]] && { printf 'backup\n'; return 0; }
         [[ "$base" =~ $RE_STAGING_NAME && "$base" != *%2[fF]* ]] && { printf 'restore\n'; return 0; }
@@ -347,8 +357,18 @@ do_check() {
     paused="$(pause_holding)" || paused=""
     if [[ -n "$paused" ]]; then
         clamp_delta "$now_s"
-        R_PAUSED_S=$((10#$R_PAUSED_S + delta)) R_LAST_AT="$now_s"
-        (( 10#$R_PAUSED_S > PAUSE_CAP )) && finish "never-proved" "never proved: all pauses together passed 24 hours, the timer stopped and nothing was changed" 0
+        R_LAST_AT="$now_s"
+        case "$paused" in
+            backup | restore)
+                # A backup or restore mark holds the countdown up to the cap and never ends the watch. The count stops at the cap, so the mark is ignored from the next check on.
+                R_HOLD_S=$((10#$R_HOLD_S + delta))
+                (( 10#$R_HOLD_S > PAUSE_CAP )) && R_HOLD_S=$PAUSE_CAP
+                ;;
+            *)
+                R_PAUSED_S=$((10#$R_PAUSED_S + delta))
+                (( 10#$R_PAUSED_S > PAUSE_CAP )) && finish "never-proved" "never proved: all pauses together passed 24 hours, the timer stopped and nothing was changed" 0
+                ;;
+        esac
         write_record
         return 0
     fi
@@ -453,7 +473,7 @@ do_apply() {
     diff="$(cg diff --name-only "$old_commit" "$new_commit" -- "$DEEP_LOCK" "$BACKEND_LOCK" 2>/dev/null)" || diff=""
     R_COMPOSE_DIR="$COMPOSE_DIR" R_VAULT_FORM="$VAULT_FORM" R_WINDOW="$WINDOW"
     R_OLD_IMAGE_ID="$old_id" R_NEW_IMAGE_ID="$new_id" R_OLD_COMMIT="$old_commit" R_NEW_COMMIT="$new_commit"
-    R_HEARTBEAT_BEFORE="$hb" R_WATCHED_S=0 R_PAUSED_S=0 R_LAST_AT="$(now)"
+    R_HEARTBEAT_BEFORE="$hb" R_WATCHED_S=0 R_PAUSED_S=0 R_HOLD_S=0 R_LAST_AT="$(now)"
     R_STEP="armed" R_TRIES=0 R_NPM_NEEDED=0 R_FAILED_PROOFS="none" R_RESULT=""
     [[ -n "$diff" ]] && R_NPM_NEEDED=1
     write_record

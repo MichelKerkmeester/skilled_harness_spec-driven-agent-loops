@@ -7,6 +7,9 @@
 // server folders. No case uses the network, a real container or a real
 // session. The transport seam is the only thing that differs from the
 // field, and the ssh argument lists are pinned as data beside it.
+// The cases of the setup script run the real `.skilled/.bots/cloud-setup.sh`
+// in a temp copy, with stand-ins for bun, npm, claude, pi, git and flock
+// first on PATH and HOME pointed at a temp folder.
 
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -1217,6 +1220,152 @@ describe('the setup of a job copy', () => {
   });
 });
 
+describe('the cloud setup script of this repository', () => {
+  const SCRIPT = resolve(import.meta.dirname, '..', '..', '..', '..', '..', '.skilled', '.bots', 'cloud-setup.sh');
+  const source = readFileSync(SCRIPT, 'utf8');
+  const bunVersion = /BUN_VERSION=(\S+)/.exec(source)?.[1] ?? '';
+  const fixedIntegrity = /BUN_INTEGRITY='([^']+)'/.exec(source)?.[1] ?? '';
+  const marketplaceRepo = /MARKETPLACE_REPO=(\S+)/.exec(source)?.[1] ?? '';
+  const pinnedCommit = /MARKETPLACE_COMMIT=([0-9a-f]{40})/.exec(source)?.[1] ?? '';
+
+  // One stand-in answers for bun, npm, claude, pi, git and flock. It logs
+  // every call and reads its answers from files beside it, so a case moves
+  // them. No real tool of those names runs and no network is used.
+  const STUB = String.raw`#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const dir = path.dirname(process.argv[1]);
+const tool = path.basename(process.argv[1]);
+const argv = process.argv.slice(2);
+const read = (name, fallback) => { try { return fs.readFileSync(path.join(dir, name), 'utf8'); } catch { return fallback; } };
+fs.appendFileSync(path.join(dir, 'calls.jsonl'), JSON.stringify({ tool, argv }) + '\n');
+if (tool === 'flock') process.exit(0);
+if (tool === 'bun') { process.stdout.write(read('bun-version', '0.0.0') + '\n'); process.exit(0); }
+if (tool === 'npm') {
+  if (argv[0] === 'view') { process.stdout.write(read('npm-integrity', '') + '\n'); process.exit(0); }
+  process.exit(0);
+}
+if (tool === 'pi') process.exit(0);
+if (tool === 'claude') {
+  const registry = path.join(dir, 'marketplaces');
+  const listed = () => { try { return fs.readFileSync(registry, 'utf8'); } catch { return ''; } };
+  if (argv[2] === 'list') {
+    process.stdout.write(listed().split('\n').filter(Boolean).map((s) => 'Source: Folder (' + s + ')\n').join(''));
+    process.exit(0);
+  }
+  if (argv[2] === 'remove') { try { fs.writeFileSync(registry, ''); } catch { /* None stored. */ } process.exit(0); }
+  if (argv[2] === 'add') { fs.appendFileSync(registry, argv[argv.length - 1] + '\n'); process.exit(0); }
+  process.exit(0);
+}
+if (tool === 'git') {
+  const at = argv.indexOf('-C');
+  const folder = at >= 0 ? argv[at + 1] : '';
+  if (argv.includes('rev-parse')) {
+    try { process.stdout.write(fs.readFileSync(path.join(folder, 'HEAD'), 'utf8').trim() + '\n'); process.exit(0); } catch { process.exit(1); }
+  }
+  if (argv[0] === 'clone') {
+    const target = argv[argv.length - 1];
+    fs.mkdirSync(target, { recursive: true });
+    fs.writeFileSync(path.join(target, 'HEAD'), read('pinned-commit', ''));
+    process.exit(0);
+  }
+  if (argv.includes('checkout')) {
+    fs.writeFileSync(path.join(folder, 'HEAD'), argv[argv.length - 1] + '\n');
+    process.exit(0);
+  }
+  process.exit(0);
+}
+process.exit(0);
+`;
+
+  interface SetupWorld {
+    root: string;
+    home: string;
+    stubs: string;
+  }
+
+  function setupWorld(): SetupWorld {
+    const root = tempDir('cloud-setup-script-');
+    const home = join(root, 'home');
+    const stubs = join(root, 'stubs');
+    mkdirSync(join(root, '.skilled', '.bots'), { recursive: true });
+    mkdirSync(home, { recursive: true });
+    mkdirSync(stubs, { recursive: true });
+    writeFileSync(join(root, '.skilled', '.bots', 'cloud-setup.sh'), source);
+    // The parts that run other tracked scripts get no-op stand-ins, so a
+    // case here proves only what it names.
+    mkdirSync(join(root, '.skilled', 'skills', 'sk-git', 'scripts'), { recursive: true });
+    writeFileSync(join(root, '.skilled', 'skills', 'sk-git', 'scripts', 'worktree-naming.sh'), 'exit 0\n');
+    mkdirSync(join(root, '.skilled', 'scripts'), { recursive: true });
+    writeFileSync(join(root, '.skilled', 'scripts', 'install-git-hooks.sh'), 'exit 0\n');
+    mkdirSync(join(root, '.skilled', 'skills', 'mcp-code-mode', 'mcp-server'), { recursive: true });
+    for (const name of ['bun', 'npm', 'claude', 'pi', 'git', 'flock']) {
+      writeFileSync(join(stubs, name), STUB, { mode: 0o755 });
+    }
+    return { root, home, stubs };
+  }
+
+  function setupCalls(world: SetupWorld): Array<{ tool: string; argv: string[] }> {
+    const file = join(world.stubs, 'calls.jsonl');
+    if (!existsSync(file)) return [];
+    return readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line) as { tool: string; argv: string[] });
+  }
+
+  function runSetupScript(world: SetupWorld): { code: number | null; stdout: string; stderr: string } {
+    const run = spawnSync('bash', [join(world.root, '.skilled', '.bots', 'cloud-setup.sh')], {
+      env: { ...process.env, HOME: world.home, PATH: `${world.stubs}:${process.env.PATH ?? ''}` },
+      encoding: 'utf8',
+      timeout: 60_000,
+    });
+    return { code: run.status, stdout: String(run.stdout ?? ''), stderr: String(run.stderr ?? '') };
+  }
+
+  it('installs bun only when npm reports the integrity the script fixes', () => {
+    const world = setupWorld();
+    writeFileSync(join(world.stubs, 'bun-version'), '0.0.0');
+    writeFileSync(join(world.stubs, 'pinned-commit'), pinnedCommit);
+    writeFileSync(join(world.stubs, 'npm-integrity'), fixedIntegrity);
+    const first = runSetupScript(world);
+    expect(first.code, first.stdout + first.stderr).toBe(0);
+    const installs = () => setupCalls(world).filter((call) => call.tool === 'npm' && call.argv[0] === 'install');
+    expect(installs()).toHaveLength(1);
+    // A different integrity value refuses the install with a clear line.
+    writeFileSync(join(world.stubs, 'npm-integrity'), 'sha512-substituted');
+    const second = runSetupScript(world);
+    expect(second.code).toBe(1);
+    expect(second.stderr).toContain('refusing the bun install');
+    expect(installs()).toHaveLength(1);
+  });
+
+  it('adds the marketplace from a checkout of the pinned commit and never from the moving repo', () => {
+    const world = setupWorld();
+    // bun already runs at the fixed version, so no install distracts the case.
+    writeFileSync(join(world.stubs, 'bun-version'), bunVersion);
+    writeFileSync(join(world.stubs, 'pinned-commit'), pinnedCommit);
+    const first = runSetupScript(world);
+    expect(first.code, first.stdout + first.stderr).toBe(0);
+    const dir = join(world.home, '.bots-cloud-marketplace', 'claude-code-mods');
+    const calls = setupCalls(world);
+    const clone = calls.find((call) => call.tool === 'git' && call.argv[0] === 'clone');
+    expect(clone?.argv).toContain(`https://github.com/${marketplaceRepo}`);
+    expect(clone?.argv[(clone?.argv.length ?? 1) - 1]).toBe(dir);
+    const checkout = calls.find((call) => call.tool === 'git' && call.argv.includes('checkout'));
+    expect(checkout?.argv).toContain(pinnedCommit);
+    const add = calls.find((call) => call.tool === 'claude' && call.argv[2] === 'add');
+    expect(add?.argv[(add?.argv.length ?? 1) - 1]).toBe(dir);
+    for (const call of calls.filter((entry) => entry.tool === 'claude')) {
+      expect(call.argv.join(' ')).not.toContain(marketplaceRepo);
+    }
+    // A second run finds the checkout current and the marketplace already added.
+    const second = runSetupScript(world);
+    expect(second.code, second.stdout + second.stderr).toBe(0);
+    const again = setupCalls(world);
+    expect(again.filter((call) => call.tool === 'git' && call.argv[0] === 'clone')).toHaveLength(1);
+    expect(again.filter((call) => call.tool === 'claude' && call.argv[2] === 'add')).toHaveLength(1);
+  });
+});
+
 describe('cloud list and show', () => {
   it('lists working rows, marks unfetched work and answers in json', async () => {
     const { world } = await storedWorld();
@@ -1808,6 +1957,45 @@ describe('cloud remove', () => {
     expect(fakeEvents(world).find((event) => event.event === 'rm')).toMatchObject({ event: 'rm', ref: '00000001' });
     const trust = JSON.parse(readFileSync(join(world.serverHome, '.claude.json'), 'utf8')) as { projects: Record<string, unknown> };
     expect(trust.projects[jobFolderOf(world, 'demo-1')]).toBeUndefined();
+  });
+
+  it('removes the codex and pi trust entries of a job and keeps every other entry', async () => {
+    const { world } = await storedWorld();
+    await run(world, { action: 'start', options: { name: 'demo-1' } }, { runOptions: { input: 'work' } });
+    const folder = jobFolderOf(world, 'demo-1');
+    const other = join(world.agentsRoot, 'jobs', 'demo-2');
+    // What the setup of a job copy writes into the shared home.
+    const codexFile = join(world.serverHome, '.codex', 'config.toml');
+    mkdirSync(join(world.serverHome, '.codex'), { recursive: true });
+    writeFileSync(codexFile, `model = "small"\n\n[projects."${other}"]\ntrust_level = "trusted"\n\n[projects."${folder}"]\ntrust_level = "trusted"\n`);
+    const piFile = join(world.serverHome, '.pi', 'agent', 'trust.json');
+    mkdirSync(join(world.serverHome, '.pi', 'agent'), { recursive: true });
+    writeFileSync(piFile, `${JSON.stringify({ [other]: true, [folder]: true }, null, 2)}\n`);
+    const removed = await run(world, { action: 'remove', target: 'demo-1', options: { yes: true } });
+    expect(removed.code, removed.stdout + removed.stderr).toBe(0);
+    const codex = readFileSync(codexFile, 'utf8');
+    expect(codex).not.toContain(`[projects."${folder}"]`);
+    expect(codex).toContain(`[projects."${other}"]`);
+    expect(codex).toContain('model = "small"');
+    const trust = JSON.parse(readFileSync(piFile, 'utf8')) as Record<string, unknown>;
+    expect(trust[folder]).toBeUndefined();
+    expect(trust[other]).toBe(true);
+  });
+
+  it('removes a job when its pi trust file is damaged and still cleans its codex entry', async () => {
+    const { world } = await storedWorld();
+    await run(world, { action: 'start', options: { name: 'demo-1' } }, { runOptions: { input: 'work' } });
+    const folder = jobFolderOf(world, 'demo-1');
+    const codexFile = join(world.serverHome, '.codex', 'config.toml');
+    mkdirSync(join(world.serverHome, '.codex'), { recursive: true });
+    writeFileSync(codexFile, `[projects."${folder}"]\ntrust_level = "trusted"\n`);
+    const piFile = join(world.serverHome, '.pi', 'agent', 'trust.json');
+    mkdirSync(join(world.serverHome, '.pi', 'agent'), { recursive: true });
+    writeFileSync(piFile, 'this is not json\n');
+    const removed = await run(world, { action: 'remove', target: 'demo-1', options: { yes: true } });
+    expect(removed.code, removed.stdout + removed.stderr).toBe(0);
+    expect(existsSync(folder)).toBe(false);
+    expect(readFileSync(codexFile, 'utf8')).not.toContain(folder);
   });
 
   it('keeps a job with unfetched commits until the operator says yes', async () => {

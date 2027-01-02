@@ -1,7 +1,7 @@
 ---
 title: "skilled-bot-execution: Operator loop"
 description: "Feature catalog for the operator loop category of the skilled-bot-execution skill."
-version: 1.0.12.0
+version: 1.0.13.0
 importance_tier: "normal"
 contextType: "general"
 trigger_phrases:
@@ -53,13 +53,14 @@ Use this to turn a folder of plain text meeting notes into ClickUp tickets you c
 - The read wraps every pending note in one fixed label that names the file and says the notes are untrusted data written by people outside the run.
 - A note cannot close its block or forge another, because its own tag tokens are escaped.
 - Known secret values are redacted out of the text.
+- A note whose body holds a character a terminal does not show is left out, and its block holds one plain line that names the code point and its line instead of the text. The note is read again after the character is removed.
 
 #### The collect
 
 - The collect checks every proposal word for word against its source file.
 - A proposal carries only the keys `title`, `sentence` and `source`. The source must be one of the pending notes and the sentence must occur verbatim in it.
 - A title whose normal form already exists, proposed or refused, is dropped silently.
-- On success the proposals join the state, every pending note moves to seen with its check-time digest and the proposal file is removed.
+- On success the proposals join the state, every pending note moves to seen with its check-time digest and the proposal file is removed. A delete that fails leaves the file behind without costing the result.
 
 #### The review item
 

@@ -409,14 +409,68 @@ function trustJobFolder(folder) {
 }
 
 function removeTrust(folder) {
-  if (!fs.existsSync(claudeTrustFile())) return;
-  withTrustLock(() => {
-    const parsed = readTrust();
-    if (Object.prototype.hasOwnProperty.call(parsed.projects, folder)) {
-      delete parsed.projects[folder];
-      writeTrust(parsed);
-    }
-  });
+  if (fs.existsSync(claudeTrustFile())) {
+    withTrustLock(() => {
+      const parsed = readTrust();
+      if (Object.prototype.hasOwnProperty.call(parsed.projects, folder)) {
+        delete parsed.projects[folder];
+        writeTrust(parsed);
+      }
+    });
+  }
+  removeCodexTrust(folder);
+  removePiTrust(folder);
+}
+
+/**
+ * Removes the trust section of one job folder from the Codex settings. The
+ * setup appends one section per folder, so the removal cuts exactly that
+ * section, up to the next section header, and leaves every other line as it
+ * was. A missing or unreadable file holds no entry of this job and is left
+ * alone, because a broken settings file must not stop the removal of a job.
+ */
+function removeCodexTrust(folder) {
+  const file = path.join(SERVER_HOME, '.codex', 'config.toml');
+  let lines;
+  try {
+    lines = fs.readFileSync(file, 'utf8').split('\n');
+  } catch {
+    return;
+  }
+  const at = lines.indexOf(`[projects."${folder}"]`);
+  if (at < 0) return;
+  let end = at + 1;
+  while (end < lines.length && !/^\s*\[/.test(lines[end])) end += 1;
+  lines.splice(at, end - at);
+  try {
+    const temp = `${file}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`;
+    fs.writeFileSync(temp, lines.join('\n'), { mode: 0o600 });
+    fs.renameSync(temp, file);
+  } catch { /* A failed cleanup must not stop the removal of the job. */ }
+}
+
+/**
+ * Removes the trust entry of one job folder from the Pi settings and leaves
+ * every other entry as it was. A missing or damaged file holds no entry this
+ * removal can name and is left alone, because a broken settings file must not
+ * stop the removal of a job.
+ */
+function removePiTrust(folder) {
+  const file = path.join(SERVER_HOME, '.pi', 'agent', 'trust.json');
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return;
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+  if (!Object.prototype.hasOwnProperty.call(parsed, folder)) return;
+  delete parsed[folder];
+  try {
+    const temp = `${file}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`;
+    fs.writeFileSync(temp, `${JSON.stringify(parsed, null, 2)}\n`, { mode: 0o600 });
+    fs.renameSync(temp, file);
+  } catch { /* A failed cleanup must not stop the removal of the job. */ }
 }
 
 function saveRecord(record) {

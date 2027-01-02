@@ -308,6 +308,43 @@ function memoryProvider(tasks: MemoryTask[], newestFirst = false, served?: Set<s
   };
 }
 
+/** A provider that serves the list in the order the query direction gives: `reverse=true` serves newest first when `reversedNewest` holds and oldest first otherwise, and a query without the flag serves the opposite order. It records the direction of every list request. */
+function orderedProvider(tasks: MemoryTask[], reversedNewest: boolean, directions: string[]): PollFetch {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  return async (url): Promise<PollResponse> => {
+    const query = new URL(url).searchParams;
+    let answer: Answer;
+    if (query.has('page')) {
+      const reversed = query.get('reverse') === 'true';
+      directions.push(reversed ? 'reversed' : 'plain');
+      const since = Number(query.get('date_updated_gt'));
+      const before = query.has('date_updated_lt') ? Number(query.get('date_updated_lt')) : Number.POSITIVE_INFINITY;
+      const start = Number(query.get('page')) * POLL_PAGE_SIZE;
+      const newestFirst = reversed === reversedNewest;
+      const rows = tasks
+        .filter((task) => task.updated > since && task.updated < before)
+        .sort(
+          (left, right) =>
+            (newestFirst ? right.updated - left.updated : left.updated - right.updated) || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0),
+        );
+      const page = rows.slice(start, start + POLL_PAGE_SIZE);
+      answer = listPage(page.map((task): [string, number] => [task.id, task.updated]));
+    } else {
+      const ids = query.getAll('task_ids');
+      answer = bulk(
+        Object.fromEntries(
+          ids.map((id): [string, [string, number]] => {
+            const task = byId.get(id);
+            if (task === undefined) throw new Error(`no task ${id}`);
+            return [id, [task.status, task.enteredAt]];
+          }),
+        ),
+      );
+    }
+    return { status: answer.status, headers: { get: () => null }, text: async () => answer.body ?? '' };
+  };
+}
+
 /** The options one pass runs with, against a world's own checkout and environment. */
 function options(
   w: BotWorld,
@@ -1149,6 +1186,67 @@ describe('WF-17 the clickup catch-up pass', () => {
     expect(storedCursor(w)).toBe(T);
     expect(inbox(w)).toEqual([]);
     expect(readPollRefusal(w.stateRoot, IDENTITY)).toEqual({ reason: 'intake-poll-backlog', at: NOW.toISOString() });
+  });
+
+  it('a capped read moves its cursor and loses no task when the reversed query gives oldest first', async () => {
+    const w = world(catchUpBot('{max_age_days: 365, max_tasks: 5000}'));
+    seed(w);
+    const tasks = backlogTasks(5100);
+    const directions: string[] = [];
+
+    const first = await pollClickUp(options(w, orderedProvider(tasks, false, directions)));
+
+    expect(first.ok).toBe(true);
+    if (!first.ok) throw new Error(first.reason);
+    // The first read already rises, so no second direction is needed.
+    expect(directions).toEqual(Array(50).fill('reversed'));
+    expect(first.value.cursor).toBe(T + 4999);
+    expect(storedCursorFile(w)).toMatchObject({ cursor: T + 4999, floor: T });
+
+    directions.length = 0;
+    const second = await pollClickUp(options(w, orderedProvider(tasks, false, directions)));
+
+    expect(second.ok).toBe(true);
+    if (!second.ok) throw new Error(second.reason);
+    expect(second.value.cursor).toBe(T + 5100);
+    expect(storedCursorFile(w).floor).toBeUndefined();
+    // Every task that moved is queued exactly once across the two passes.
+    const moved = Array.from({ length: 51 }, (_, n) => `t${n * 100}`);
+    const enqueued = [...first.value.results, ...second.value.results]
+      .filter((row) => row.outcome === 'enqueued')
+      .map((row) => row.taskId);
+    expect(enqueued.sort()).toEqual(moved.sort());
+    expect(inbox(w)).toHaveLength(51);
+  });
+
+  it('a capped read reads once more in the other direction and loses no task when the reversed query gives newest first', async () => {
+    const w = world(catchUpBot('{max_age_days: 365, max_tasks: 5000}'));
+    seed(w);
+    const tasks = backlogTasks(5100);
+    const directions: string[] = [];
+
+    const first = await pollClickUp(options(w, orderedProvider(tasks, true, directions)));
+
+    expect(first.ok).toBe(true);
+    if (!first.ok) throw new Error(first.reason);
+    // The reversed read falls, so the pass reads the list once more without reverse=true and goes on with that read.
+    expect(directions).toEqual([...Array(50).fill('reversed'), ...Array(50).fill('plain')]);
+    expect(first.value.cursor).toBe(T + 4999);
+    expect(storedCursorFile(w)).toMatchObject({ cursor: T + 4999, floor: T });
+
+    directions.length = 0;
+    const second = await pollClickUp(options(w, orderedProvider(tasks, true, directions)));
+
+    expect(second.ok).toBe(true);
+    if (!second.ok) throw new Error(second.reason);
+    expect(second.value.cursor).toBe(T + 5100);
+    // Every task that moved is queued exactly once across the two passes.
+    const moved = Array.from({ length: 51 }, (_, n) => `t${n * 100}`);
+    const enqueued = [...first.value.results, ...second.value.results]
+      .filter((row) => row.outcome === 'enqueued')
+      .map((row) => row.taskId);
+    expect(enqueued.sort()).toEqual(moved.sort());
+    expect(inbox(w)).toHaveLength(51);
   });
 
   it('a capped read after older times moves its cursor', async () => {

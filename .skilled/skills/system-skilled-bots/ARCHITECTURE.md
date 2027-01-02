@@ -8,7 +8,7 @@ trigger_phrases:
   - "child-write bar"
   - "bots request queue and drain"
 importance_tier: "important"
-version: 1.0.157.0
+version: 1.0.158.0
 ---
 
 # Architecture: system-skilled-bots
@@ -31,7 +31,7 @@ The package owns six main zones:
 
 - The hub root (`SKILL.md`, `ROUTER.md`, `mode-registry.json`, `hub-router.json`, `graph-metadata.json`) routes a request to one of five modes and holds no bot logic.
 - The five mode folders `skilled-bot-creation/`, `skilled-bot-execution/`, `skilled-bot-scheduling/`, `skilled-bot-status/` and `skilled-bot-cloud/` carry each mode's contract, its references, its feature catalog and its manual testing playbook.
-- `backend/` carries the library of 122 flat TypeScript files, its tests, its own `node_modules` and its host and setup scripts in `backend/scripts/`.
+- `backend/` carries the library of 126 flat modules and two declaration files, its tests, its own `node_modules` and its host and setup scripts in `backend/scripts/`.
 - `app/` carries the terminal app: the Rust crate named `bots-tui` with the binary `bots-ui`.
 - `scripts/` carries the definition checker `bot-check.cjs`, the recipe filler, the capability report, the factory front door and the checker fixtures.
 - `assets/` carries the bot template and the architecture map.
@@ -69,7 +69,7 @@ One part lives outside the skill folder: the CLI at `.skilled/bin/bots.cjs`. The
 │                                    ▼ tsx import                  │          │
 │                      ┌───────────────────────────┐      ┌────────┴────────┐ │
 │                      │ Backend library           │─────▶│ Bot run         │ │
-│                      │ backend/lib, 122 files    │      │ one headless    │ │
+│                      │ backend/lib, 129 files    │      │ one headless    │ │
 │                      └──────┬─────────────┬──────┘      │ executor child  │ │
 │                             ▼             ▼             └─────────────────┘ │
 │           ┌──────────────────────┐ ┌──────────────────────┐                 │
@@ -161,7 +161,7 @@ Three facts hold for every verb:
     ├── scripts/factory.cjs           # The front door of the software factory
     ├── backend/
     │   ├── factory/                  # The software factory, see section 4
-    │   ├── lib/                      # 122 flat TypeScript files, no build step
+    │   ├── lib/                      # 126 flat modules, no build step
     │   ├── scripts/                  # Setup, vault, disk check, upgrade drill, cloud server and cloud spike scripts
     │   ├── tests/                    # Vitest suites, one per module and per CLI leg
     │   └── package.json              # Its own dependency root: tsx, yaml, better-sqlite3
@@ -187,7 +187,7 @@ Nothing in `backend/lib/` imports the CLI or the crate.
 
 ### Runtime library modules
 
-The library is flat: every module sits in `backend/lib/` and imports a sibling by file name. The group tables below list 80 of its 122 files, and the table of modules a tagged change adds names thirteen more rows. `event-adapters.ts` shares the `event-intake.ts` row in that table, and `ui-window.ts` appears in neither. "Calls into" and "Called by" count value imports between siblings. A type-only import is listed apart because it creates no call. The evidence column holds `imports` in the module's path, or the name of its first export when it imports no sibling.
+The library is flat: every module sits in `backend/lib/` and imports a sibling by file name. The group tables below list 80 of its 126 modules, and the table of modules a tagged change adds names thirteen more rows. `event-adapters.ts` shares the `event-intake.ts` row in that table, and `ui-window.ts` appears in neither. "Calls into" and "Called by" count value imports between siblings. A type-only import is listed apart because it creates no call. The evidence column holds `imports` in the module's path, or the name of its first export when it imports no sibling.
 
 **Contracts and state.**
 
@@ -631,7 +631,7 @@ The Mac side is `backend/lib/cloud.ts`, which stores one owner-only settings fil
 - **List, show and tell.** `list` reads `claude agents --json --all` and the records. It marks work the Mac does not have yet. A restart of the server stops a running session, so `list` shows a job that ran before the container started as stopped. `show` reads the record, git state, the session row and the last answers from the conversation file. `tell` stops a finished session first, resumes the same full session id with no flags and checks that the id stays the same. A copy that starts instead is stopped, removed and reported as a failure.
 - **Open and stop.** `open` attaches the terminal over `ssh -t` to the short session id. `stop` ends the session and keeps the copy and conversation.
 - **Fetch.** `fetch` bundles the commits from the base to the head of the job copy in the container and streams the bundle to the Mac. The Mac checks the bundle, unbundles its objects and updates only `refs/cloud/<job>`. It changes no branch and no file of the Mac checkout. It names changed instruction files, hooks and settings that can act on the Mac, and the commits stay untrusted until read and landed on the Mac.
-- **Remove.** `remove` stops and proves the session ended, compares a fingerprint of every ref, stash, worktree and changed or ignored file, and refuses work the Mac does not have unless the operator gives a clear yes. It then removes the session entry, the copy, the trust entry, the record and the bare refs of the job. Claude Code ends its background service when no session runs and can then refuse to stop or remove one, so after such a refusal the program runs `claude daemon run` for that one call.
+- **Remove.** `remove` stops and proves the session ended, compares a fingerprint of every ref, stash, worktree and changed or ignored file, and refuses work the Mac does not have unless the operator gives a clear yes. It then removes the session entry, the copy, the trust entries of the job for Claude Code, Codex and Pi, the record and the bare refs of the job. Claude Code ends its background service when no session runs and can then refuse to stop or remove one, so after such a refusal the program runs `claude daemon run` for that one call.
 - **Claude app switch.** `bots cloud app on|off|status` reads or writes `/srv/agents/app-on`. While the file exists, `docker/start-agents.sh` runs `claude remote-control --name server --spawn session --permission-mode auto` in the reserved job `app` and restarts it 30 seconds after an exit. The switch is off after setup, opens no port and needs a full Claude login.
 
 ---
@@ -902,7 +902,7 @@ Nothing calls into the backend library except the CLI and the definition checker
 
 | Caller | Enters through | What it may do | On failure | Evidence |
 |---|---|---|---|---|
-| The git post-commit hook | `bots enqueue --git-commit <sha>` | Queue one request per bot with a git-hook trigger, only when `bots/config.json` opts in. It never runs a bot, so a commit never waits on an agent | A refused enqueue prints one `bots:` line on stderr. The hook never blocks a commit | `.skilled/scripts/git-hooks/post-commit:120`, `.skilled/scripts/git-hooks/post-commit:157` |
+| The git post-commit hook | `bots enqueue --git-commit <sha>` | Queue one request per bot with a git-hook trigger, only when `bots/config.json` opts in. It never runs a bot, so a commit never waits on an agent | A refused enqueue prints one `bots:` line on stderr. The hook never blocks a commit | `.skilled/scripts/git-hooks/post-commit:122`, `.skilled/scripts/git-hooks/post-commit:176` |
 | An AI session, through `/bots:create`, `/bots:run`, `/bots:schedule`, `/bots:status` or `/bots:cloud` | The CLI, within the mode's tool limits | What the mode's row in `mode-registry.json` allows | The command reports the CLI's refusal and its exit code | `bashAllowlist` in `mode-registry.json` |
 | The skill advisor | `graph-metadata.json`, `description.json` and the compiled route | Pick this hub and one of its modes for a prompt. It runs nothing | An unknown intent falls back to a checklist that asks which mode is meant | `MACHINE ROUTER` in `ROUTER.md` |
 | `/doctor:bots` | `scripts/bot-check.cjs` | Read a repository's `bots/` folder and name each failed invariant. Exit 0 passes, 1 names a failed invariant, 2 is a usage or setup fault | Read-only, so a failure changes nothing | `2. OWNED ASSETS` in `.skilled/commands/doctor/bots.md`, `runCheck` in `scripts/bot-check.cjs` |
@@ -950,7 +950,7 @@ Nothing calls into the backend library except the CLI and the definition checker
 | The workflow bar | Every form of `bots workflow approve` | `workflow check` | `workflowBarRefusal` in `.skilled/bin/bots.cjs`, `main` in `.skilled/bin/bots.cjs` |
 | The grants bar | Every form of `bots grants`, the list included | Nothing | `grantsBarRefusal` in `.skilled/bin/bots.cjs`, `main` in `.skilled/bin/bots.cjs` |
 | The cloud bar | Every form of `bots cloud` | Nothing | `cloudBarRefusal` in `.skilled/bin/bots.cjs`, `main` in `.skilled/bin/bots.cjs` |
-| The post-commit hook | The enqueue for a commit made inside a bot run, so a bot that commits cannot queue itself | A commit by a dispatched session that is not a bot run | `.skilled/scripts/git-hooks/post-commit:136` |
+| The post-commit hook | The enqueue for a commit made inside a bot run, so a bot that commits cannot queue itself | A commit by a dispatched session that is not a bot run | `.skilled/scripts/git-hooks/post-commit:144` |
 
 Every write refusal prints `bots: child-write-refused`, with the verb named in most cases, and exits 2 before the runtime loads. `bots runs show` and `bots show --follow` are the two read refusals: each prints `bots: child-read-refused` and exits 2 (`hostVerb` in `.skilled/bin/bots.cjs`). The pure reads stay open on purpose: `bots list`, `bots show` without `--follow`, `bots inbox`, `bots activity`, `bots routines`, `bots runs` except `runs show`, `bots workflow check` and `bots ui`.
 

@@ -15,6 +15,9 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 BUN_VERSION=1.3.9
+BUN_INTEGRITY='sha512-v5hkh1us7sMNjfimWE70flYbD5I1/qWQaqmJ45q2qk5H/7muQVa478LSVRSFyGTBUBog2LsPQnfIRdjyWJRY+A=='
+MARKETPLACE_REPO=karanb192/claude-code-mods
+MARKETPLACE_COMMIT=fb1f9c085c807d548f198fab2ada3a9585ac7e17
 CODE_MODE=.skilled/skills/mcp-code-mode/mcp-server
 failed=0
 
@@ -46,12 +49,32 @@ home_tools() {
 # Runs without the lock handle, so nothing it leaves running can hold the lock.
 home_tools_locked() {
     if [ "$(bun --version 2>/dev/null)" != "$BUN_VERSION" ]; then
+        # The install runs only when the integrity npm reports for this exact
+        # version matches the value fixed above, so a substituted package is
+        # refused instead of installed.
+        local reported
+        reported="$(npm view "bun@$BUN_VERSION" dist.integrity 2>/dev/null | tr -d '[:space:]' || true)"
+        if [ "$reported" != "$BUN_INTEGRITY" ]; then
+            echo "refusing the bun install: npm reports '$reported' for bun@$BUN_VERSION but this script fixes '$BUN_INTEGRITY'." >&2
+            return 1
+        fi
         npm install -g --no-audit --no-fund --prefix "$HOME/.local" "bun@$BUN_VERSION"
+    fi
+    # The marketplace is pinned to one commit, because a source that moves
+    # would change what every job installs. The commit is checked out into
+    # the shared home and the marketplace is added from that folder.
+    local marketplace_dir="$HOME/.bots-cloud-marketplace/claude-code-mods"
+    if [ "$(git -C "$marketplace_dir" rev-parse HEAD 2>/dev/null)" != "$MARKETPLACE_COMMIT" ]; then
+        rm -rf "$marketplace_dir"
+        mkdir -p "$(dirname "$marketplace_dir")"
+        git clone --quiet "https://github.com/$MARKETPLACE_REPO" "$marketplace_dir"
+        git -C "$marketplace_dir" checkout --quiet "$MARKETPLACE_COMMIT"
     fi
     local marketplaces
     marketplaces="$(claude plugin marketplace list 2>/dev/null || true)"
-    if [[ $marketplaces != *claude-code-mods* ]]; then
-        claude plugin marketplace add karanb192/claude-code-mods
+    if [[ $marketplaces != *"$marketplace_dir"* ]]; then
+        claude plugin marketplace remove claude-code-mods > /dev/null 2>&1 || true
+        claude plugin marketplace add "$marketplace_dir"
     fi
     claude plugin install cache-tax@claude-code-mods --scope project
     # Codex and Pi skip the settings and extensions of a folder they do not trust.
