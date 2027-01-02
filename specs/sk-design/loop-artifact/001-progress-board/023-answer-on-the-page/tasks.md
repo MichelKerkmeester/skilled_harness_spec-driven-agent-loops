@@ -52,8 +52,8 @@ contextType: "general"
 
 - [x] T006 Answer on a real private artifact, reload it and read the answers from a session. Verify: both rows come back.
 - [x] T007 Let a fresh reader review the design and repair what it finds. Verify: the table in `implementation-summary.md`.
-- [ ] T008 Validate this folder. Verify: `RESULT: PASSED`.
-- [ ] T009 Get the yes of the operator and land. Verify: `git log` on main names the commit.
+- [x] T008 Validate this folder. Verify: `RESULT: PASSED`.
+- [x] T009 Get the yes of the operator and land. Verify: the operator answered "Yes, push and update (Recommended)" on 2027-01-02.
 <!-- /ANCHOR:phase-3 -->
 
 ---
@@ -61,9 +61,9 @@ contextType: "general"
 <!-- ANCHOR:completion -->
 ## Completion Criteria
 
-- [ ] All tasks marked `[x]`
+- [x] All tasks marked `[x]`
 - [x] No `[B]` blocked tasks remaining
-- [ ] Manual verification passed
+- [x] Manual verification passed
 <!-- /ANCHOR:completion -->
 
 ---

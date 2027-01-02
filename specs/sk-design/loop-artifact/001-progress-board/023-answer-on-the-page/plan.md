@@ -39,9 +39,9 @@ Each question gets an id. The page keeps an answer per id in the browser, and in
 - [x] The operator asked for this work in their own words
 
 ### Definition of Done
-- [ ] Every requirement in `spec.md` is met
-- [ ] The three board test files and the repository gates pass
-- [ ] `validate.sh --strict` on this folder prints `RESULT: PASSED`
+- [x] Every requirement in `spec.md` is met
+- [x] The three board test files and the repository gates pass
+- [x] `validate.sh --strict` on this folder prints `RESULT: PASSED`
 <!-- /ANCHOR:quality-gates -->
 
 ---
