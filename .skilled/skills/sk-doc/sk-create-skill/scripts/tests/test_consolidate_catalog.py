@@ -156,6 +156,20 @@ def run() -> int:
     check('frontmatter title parsed', fm.get('title') == 'Test')
     check('frontmatter body extracted', body.strip() == '# Hello')
 
+    commented = ('---\n'
+                 'title: "Demo"  # a comment behind the key\n'
+                 'trigger_phrases:\n'
+                 '  - "alpha"\n'
+                 '  - "beta"\n'
+                 'expected_resources:\n'
+                 '  - "one"\n'
+                 '---\n'
+                 '\n'
+                 '# Demo\n')
+    cfm, _cbody = parse_frontmatter(commented)
+    check('frontmatter matches the shared parser on a comment and two lists',
+          cfm == {'title': 'Demo', 'trigger_phrases': 'alpha\nbeta', 'expected_resources': 'one'})
+
     headings = iter_headings('# H1\n\n```\n## not a heading\n```\n\n## H2\n')
     check('code fence headings ignored', len(headings) == 2)
 

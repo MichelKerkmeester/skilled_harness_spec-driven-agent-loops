@@ -351,6 +351,18 @@ expected_leaf_resources:
 
 # Typed routing gold
 `);
+    // The snippet templates show key lines that carry a trailing comment, so the
+    // signature must be read from the parsed block and not from the raw lines.
+    fs.writeFileSync(path.join(signatureDir, 'commented-signature.md'), `---
+id: RG-002
+expected_workflow_mode: "quality"   # mode that owns the routed leaves
+expected_leaf_resources:              # one typed pair per leaf the route loads
+  - workflow_mode: "quality"
+    leaf_resource_id: "references/example.md"
+---
+
+# Commented routing gold
+`);
   });
   const routingReport = validatePackage({
     playbookRoot: routingRoot,
@@ -359,8 +371,8 @@ expected_leaf_resources:
     manifest: { routingGoldRoots: [path.join(routingRoot, 'routing-gold')], warnPackages: [] },
   });
   assert.strictEqual(routingReport.status, 'PASS', 'routing-gold tree should be excluded from operator checks');
-  assert.strictEqual(routingReport.derivedCensus.routingGoldFilesExcluded, 2, 'manifest and signature exclusions should be visible in derived census');
-  assert.strictEqual(routingReport.derivedCensus.operatorScenarioFiles, 1, 'signature-bearing file should be skipped from operator audit');
+  assert.strictEqual(routingReport.derivedCensus.routingGoldFilesExcluded, 3, 'manifest, bare signature and commented signature exclusions should be visible in derived census');
+  assert.strictEqual(routingReport.derivedCensus.operatorScenarioFiles, 1, 'signature-bearing files should be skipped from operator audit');
 
   console.log(`fixture suite: PASS (${required.length + 28} negative/positive assertions)`);
   console.log(`clean: ${positive.report.packages[0].status}; section-order: ${sectionOrder.report.packages[0].status}`);

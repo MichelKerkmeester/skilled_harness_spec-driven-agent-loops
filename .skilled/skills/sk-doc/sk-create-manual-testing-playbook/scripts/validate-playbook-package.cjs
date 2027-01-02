@@ -11,9 +11,8 @@
 const fs = require('fs');
 const path = require('path');
 const { exitIfValidationOff } = require('../../shared/scripts/validation-switch.cjs');
-// One shared fence parser for every skill: leading-fence position, closing-fence
-// and CRLF rules stay identical across readers of the same documents. Field
-// parsing below stays line-level over the block it returns.
+// One shared parser for every skill: leading-fence position, closing-fence,
+// CRLF and field values stay identical across readers of the same documents.
 const { parseFrontmatter } = require('@spec-kit/shared/frontmatter/parse-frontmatter.js');
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -170,31 +169,29 @@ function extractFrontmatter(text) {
   const prefix = prefixMatch ? prefixMatch[0] : '';
   const parsed = parseFrontmatter(text.slice(prefix.length));
   if (parsed.raw === null) return null;
-  const block = parsed.raw.split(/\r?\n/).slice(1, -1).join('\n');
+  // The shared parser already read the block as YAML, so a comment behind a key
+  // line never reaches a value. Scalars stay strings because callers compare
+  // them against text like 'true'; lists keep their parsed items for the
+  // routing-gold signature.
   const fields = {};
-  for (const line of block.split('\n')) {
-    const field = /^\s*([A-Za-z0-9_-]+)\s*:\s*(.*?)\s*$/.exec(line);
-    if (!field) continue;
-    let value = field[2];
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-      value = value.slice(1, -1);
-    }
-    fields[field[1]] = value;
+  for (const [key, value] of Object.entries(parsed.frontmatter)) {
+    if (value === null || value === undefined) continue;
+    fields[key] = typeof value === 'object' ? value : String(value);
   }
   const consumed = prefix.length + parsed.raw.length + (text[prefix.length + parsed.raw.length] === '\n' ? 1 : 0);
-  return { block, fields, end: consumed };
+  return { fields, end: consumed };
 }
 
 function hasRoutingGoldSignature(frontmatter) {
-  const block = frontmatter?.block || '';
-  const modeMatch = /(?:^|\n)[ \t]*expected_workflow_mode:[ \t]*["']?([^"'\n]+?)["']?[ \t]*(?:\n|$)/.exec(block);
-  if (!modeMatch || !modeMatch[1].trim()) return false;
-
-  const listMatch = /(?:^|\n)[ \t]*expected_leaf_resources:[ \t]*\n((?:[ \t]*-[ \t]*workflow_mode:.*\n[ \t]*leaf_resource_id:.*\n?)+)/.exec(block);
-  if (!listMatch) return false;
-
-  const pairRe = /-[ \t]*workflow_mode:[ \t]*["']?([^"'\n]+?)["']?[ \t]*\n[ \t]*leaf_resource_id:[ \t]*["']?([^"'\n]+?)["']?[ \t]*(?:\n|$)/g;
-  return Array.from(listMatch[1].matchAll(pairRe)).some((pair) => pair[1].trim() && pair[2].trim());
+  const fields = frontmatter?.fields ?? {};
+  // A signature field counts only as a scalar with text in it, the same shape
+  // the raw block had to show before the shared parser read it.
+  const scalar = (value) => (value === undefined || value === null || typeof value === 'object' ? '' : String(value).trim());
+  if (!scalar(fields.expected_workflow_mode)) return false;
+  const resources = fields.expected_leaf_resources;
+  if (!Array.isArray(resources)) return false;
+  return resources.some((entry) => entry !== null && typeof entry === 'object' && !Array.isArray(entry)
+    && scalar(entry.workflow_mode) !== '' && scalar(entry.leaf_resource_id) !== '');
 }
 
 function extractFeatureId(text, frontmatter) {

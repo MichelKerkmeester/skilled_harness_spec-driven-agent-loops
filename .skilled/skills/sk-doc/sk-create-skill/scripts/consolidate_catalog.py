@@ -162,13 +162,46 @@ def format_yaml_scalar(value: str) -> str:
     return f'"{escaped}"'
 
 
+def strip_yaml_comment(line: str) -> str:
+    """Drop a trailing comment the way a YAML parser reads the line.
+
+    A hash that follows whitespace outside a quoted span starts a comment, so a
+    key line may carry one without changing the value. A hash inside quotes or
+    inside a plain word is text and stays.
+    """
+    quote: Optional[str] = None
+    idx = 0
+    while idx < len(line):
+        ch = line[idx]
+        if quote == '"':
+            if ch == '\\':
+                idx += 2
+                continue
+            if ch == '"':
+                quote = None
+        elif quote == "'":
+            if ch == "'":
+                if line[idx + 1:idx + 2] == "'":
+                    idx += 2
+                    continue
+                quote = None
+        elif ch in ('"', "'") and (idx == 0 or line[idx - 1] in ' \t'):
+            quote = ch
+        elif ch == '#' and (idx == 0 or line[idx - 1] in ' \t'):
+            return line[:idx].rstrip()
+        idx += 1
+    return line
+
+
 def parse_frontmatter(text: str) -> Tuple[Dict[str, str], str]:
     """Return (fields dict, body text after frontmatter)."""
     match = FRONTMATTER_RE.match(text)
     if match is None:
         return {}, text
     fields: Dict[str, str] = {}
-    raw = match.group(1)
+    # Comments come off before the fields are read, so a key line may carry one
+    # the way the shared YAML parser allows, and every list field is read.
+    raw = '\n'.join(strip_yaml_comment(line) for line in match.group(1).splitlines())
     for line in raw.splitlines():
         kv = re.match(r'^(\w+):\s*(.*)$', line)
         if kv is None:
@@ -176,8 +209,7 @@ def parse_frontmatter(text: str) -> Tuple[Dict[str, str], str]:
         key, value = kv.group(1), kv.group(2).strip()
         if value:
             fields[key] = parse_yaml_scalar(value)
-    list_match = re.search(r'^(\w+):\s*\n((?:\s+- .+\n?)+)', raw, re.MULTILINE)
-    if list_match:
+    for list_match in re.finditer(r'^(\w+):\s*\n((?:\s+- .+\n?)+)', raw, re.MULTILINE):
         items = re.findall(r'^\s*-\s+(.+)$', list_match.group(2), re.MULTILINE)
         fields[list_match.group(1)] = '\n'.join(parse_yaml_scalar(item) for item in items)
     body = text[match.end():]

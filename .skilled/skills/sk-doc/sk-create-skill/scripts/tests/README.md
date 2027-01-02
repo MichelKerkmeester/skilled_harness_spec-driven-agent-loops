@@ -1,6 +1,6 @@
 ---
 title: "Create-skill scripts tests"
-description: "Self-running Node regression scripts for leaf resources, metadata freshness, compiled routing and scaffold journeys."
+description: "Self-running Node and Python regression scripts for leaf resources, metadata freshness, compiled routing and scaffold journeys."
 trigger_phrases:
   - "create-skill script tests"
   - "leaf-resource tests"
@@ -13,7 +13,7 @@ trigger_phrases:
 
 ## 1. OVERVIEW
 
-`tests/` contains self-running Node scripts. Each script invokes its assertions directly, prints a pass line and exits nonzero on failure.
+`tests/` contains self-running Node scripts and Python tests. Each script invokes its assertions directly, prints a pass line and exits nonzero on failure.
 
 ---
 
@@ -35,6 +35,7 @@ trigger_phrases:
 | `skill-root-metadata-contract.test.cjs` | Tests skill-root metadata classification and fleet conformance. |
 | `skill-root-reader-inventory.test.cjs` | Fails when a tracked script lists the skills root without a `local-*` rule and is not in the reader inventory. |
 | `test_catalog_layout.py` | Tests the step that gives a flat catalog its reading layout. |
+| `test_catalog_tool.py` | Tests the catalog.py entry point over the catalog tools. |
 | `test_consolidate_catalog.py` | Tests catalog consolidation behavior. |
 | `test_validator_fixtures.py` | Tests catalog package validator fixtures, discovery, and exit modes. |
 | `validate-compiled-routing-scenarios.test.cjs` | Tests compiled-routing scenario admission fixtures. |
@@ -49,6 +50,7 @@ Run the source inventory from the repository root:
 ```bash
 cd .skilled/skills/sk-doc/sk-create-skill/scripts/tests
 for test_file in ./*.test.cjs; do node "$test_file"; done
+for test_file in ./test_*.py; do python3 "$test_file"; done
 ```
 
 Expected result: every script prints its pass line and exits successfully. The recorded source run passed the full current test inventory.
