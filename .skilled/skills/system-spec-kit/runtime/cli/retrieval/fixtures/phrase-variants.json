@@ -1,5 +1,5 @@
 {
-  "manifestHash": "349fa46f8026f4f0ad76709843a9cde54d2d3ada4f123f52c451db3966fa4337",
+  "manifestHash": "21f2ff4ceb69b69327555cf3f02d0fc8ad3eeaa3125671e2f3a0e5a8ed5fbe31",
   "parserVersion": "1.0.0",
   "variants": {
     "0 05 ambiguity window": [
@@ -35852,6 +35852,9 @@
     ],
     "conversations tasks": [
       "conversations tasks"
+    ],
+    "convert a plain skill to the skilled format": [
+      "convert a plain skill to the skilled format"
     ],
     "convert a skill in place": [
       "convert a skill in place"
@@ -76304,6 +76307,9 @@
     ],
     "mcp obsidian tasks": [
       "mcp obsidian tasks"
+    ],
+    "mcp packet registry and mode selection": [
+      "mcp packet registry and mode selection"
     ],
     "mcp promotion benchmark": [
       "mcp promotion benchmark"
@@ -130039,6 +130045,9 @@
     "skill format command docs": [
       "skill format command docs"
     ],
+    "skill format distance report": [
+      "skill format distance report"
+    ],
     "skill frontmatter alignment": [
       "skill frontmatter alignment"
     ],
@@ -138160,6 +138169,9 @@
     ],
     "surface detection block check": [
       "surface detection block check"
+    ],
+    "surface detection order and language slice": [
+      "surface detection order and language slice"
     ],
     "surface evidence labels": [
       "surface evidence labels"

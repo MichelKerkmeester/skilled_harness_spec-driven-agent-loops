@@ -1,5 +1,5 @@
 {
-  "manifestHash": "349fa46f8026f4f0ad76709843a9cde54d2d3ada4f123f52c451db3966fa4337",
+  "manifestHash": "21f2ff4ceb69b69327555cf3f02d0fc8ad3eeaa3125671e2f3a0e5a8ed5fbe31",
   "normalization": {
     "case": "lower",
     "maxPhraseLength": 120,
@@ -61062,6 +61062,9 @@
     "conversations tasks": [
       "aa159545e8"
     ],
+    "convert a plain skill to the skilled format": [
+      "bf30502e6a"
+    ],
     "convert a skill in place": [
       "2ee93da236"
     ],
@@ -104782,6 +104785,9 @@
     ],
     "mcp obsidian tasks": [
       "eac4d8c1b5"
+    ],
+    "mcp packet registry and mode selection": [
+      "3186a40f04"
     ],
     "mcp promotion benchmark": [
       "d48f84c15b"
@@ -161351,6 +161357,9 @@
     "skill format command docs": [
       "a20bdfa5d5"
     ],
+    "skill format distance report": [
+      "bf30502e6a"
+    ],
     "skill frontmatter alignment": [
       "2586a08813"
     ],
@@ -169927,6 +169936,9 @@
     ],
     "surface detection block check": [
       "c78993f0a9"
+    ],
+    "surface detection order and language slice": [
+      "86f91c6381"
     ],
     "surface evidence labels": [
       "998ca1c22f"
