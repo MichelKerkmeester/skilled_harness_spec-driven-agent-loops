@@ -369,6 +369,20 @@ test('clean fixture passes every invariant and exits 0', () => {
   }
 });
 
+test('9b names the benchmark folder that was found', () => {
+  // The clean fixture carries only the legacy benchmark/ folder, so the pass
+  // line names it rather than the z_benchmark folder that is absent.
+  const oldRun = runChecker(buildHub());
+  assert.equal(oldRun.status, 0, oldRun.output);
+  assert.match(oldRun.output, /^PASS: 9b: benchmark\/ baseline present$/m);
+
+  const hub = buildHub();
+  fs.mkdirSync(path.join(hub, 'manual-testing-playbook', 'z_benchmark'));
+  const newRun = runChecker(hub);
+  assert.equal(newRun.status, 0, newRun.output);
+  assert.match(newRun.output, /^PASS: 9b: manual-testing-playbook\/z_benchmark\/ baseline present$/m);
+});
+
 test('missing hub directory exits 2', () => {
   const { status, output } = runChecker(path.join(os.tmpdir(), 'parent-skill-check-no-such-hub-xyz'));
   assert.equal(status, 2, output);

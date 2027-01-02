@@ -10,8 +10,9 @@ report_checkers:
   - .skilled/skills/sk-code/sk-code-review/scripts/check-review-findings.js
 
 # The Figma reader is the general-purpose agent of the runtime, because no
-# registered agent may use the Figma tools. OpenCode names the general-purpose
-# agent `general`.
+# registered agent may use the Figma tools. No runtime can limit an agent to
+# the read tools of Figma, so the brief below sets that limit. OpenCode names
+# the general-purpose agent `general`.
 agents:
   - id: figma_reader
     agent: general-purpose

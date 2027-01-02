@@ -1569,8 +1569,10 @@ function checkPlaybookAndBenchmark(ctx) {
   }
   const hasNew = fs.existsSync(path.join(ctx.target, 'manual-testing-playbook', 'z_benchmark'));
   const hasOld = fs.existsSync(path.join(ctx.target, 'benchmark'));
-  if (hasNew || hasOld) {
+  if (hasNew) {
     pass('9b: manual-testing-playbook/z_benchmark/ baseline present');
+  } else if (hasOld) {
+    pass('9b: benchmark/ baseline present');
   } else {
     softFail('9b: manual-testing-playbook/z_benchmark/ baseline is missing');
   }

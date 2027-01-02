@@ -545,9 +545,13 @@ function integrateI4RegressionCases(options) {
   // Run records moved under the playbook's z_benchmark; the old benchmark folder is still read.
   const zTarget = path.join(skillRoot, 'manual-testing-playbook', 'z_benchmark', 'advisor-cases.jsonl');
   const oldTarget = path.join(skillRoot, 'benchmark', 'advisor-cases.jsonl');
-  const target = framework
-    ? context.paths.regressionCorpus
-    : (fileSystem.existsSync(zTarget) ? zTarget : (fileSystem.existsSync(oldTarget) ? oldTarget : zTarget));
+  let target = context.paths.regressionCorpus;
+  if (!framework) {
+    target = zTarget;
+    if (!fileSystem.existsSync(zTarget) && fileSystem.existsSync(oldTarget)) {
+      target = oldTarget;
+    }
+  }
   const targetLabel = framework ? FRAMEWORK_CORPUS_LABEL : pathLabel(context.repoRoot, target);
   const existingText = (() => {
     try {
