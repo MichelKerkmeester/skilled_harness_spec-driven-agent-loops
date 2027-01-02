@@ -192,7 +192,42 @@ chk "$(amend "$T/untrusted")" "0" "an amend in an untrusted clone exits 0"
 chk "$([[ -e "$T/planted-ran" ]] && echo ran || echo blocked)" "blocked" "an untrusted clone's planted CLI does not run"
 chk "$([[ -e "$T/bots-shim.log" ]] && echo called || echo unused)" "unused" "a bots command on PATH is never called"
 
-# ── 9. no row started a bot ──
+# ── 9. a missing, unreadable or broken resolver skips the supersede with one warning line ──
+fixture "$T/no-resolver" "$OPTED_IN"
+chk "$(change "$T/no-resolver" file.txt one)" "0" "a commit before the resolver is removed exits 0"
+nr_old="$(git -C "$T/no-resolver" rev-parse HEAD)"
+chk "$(live_for "$nr_old" on-commit)$(live_for "$nr_old" lint-commit)" "11" "the commit queues one request per bot before the resolver is removed"
+rm "$T/no-resolver/.skilled/hooks/shared/hook-flags.sh"
+chk "$(amend "$T/no-resolver")" "0" "an amend with the resolver missing exits 0"
+chk "$(live_for "$nr_old" on-commit)$(live_for "$nr_old" lint-commit)" "11" "a missing resolver supersedes nothing"
+chk "$(grep -c 'bots supersede is skipped for this rewrite' "$T/last-stderr")" "1" "the missing resolver prints one warning line for the supersede"
+chk "$(grep 'bots supersede is skipped' "$T/last-stderr" | grep -c 'git restore')" "1" "the missing resolver warning names the restore repair"
+
+fixture "$T/unreadable-resolver" "$OPTED_IN"
+chk "$(change "$T/unreadable-resolver" file.txt one)" "0" "a commit before the resolver is made unreadable exits 0"
+ur_old="$(git -C "$T/unreadable-resolver" rev-parse HEAD)"
+chk "$(live_for "$ur_old" on-commit)$(live_for "$ur_old" lint-commit)" "11" "the commit queues one request per bot before the resolver is made unreadable"
+rm "$T/unreadable-resolver/.skilled/hooks/shared/hook-flags.sh"
+printf ':\n' > "$T/unreadable-resolver/.skilled/hooks/shared/hook-flags.sh"
+chmod 000 "$T/unreadable-resolver/.skilled/hooks/shared/hook-flags.sh"
+chk "$(amend "$T/unreadable-resolver")" "0" "an amend with the resolver unreadable exits 0"
+chk "$(live_for "$ur_old" on-commit)$(live_for "$ur_old" lint-commit)" "11" "an unreadable resolver supersedes nothing"
+chk "$(grep -c 'is unreadable; the bots supersede is skipped for this rewrite' "$T/last-stderr")" "1" "the unreadable resolver prints one warning line for the supersede"
+chk "$(grep 'bots supersede is skipped' "$T/last-stderr" | grep -c 'chmod +r')" "1" "the unreadable resolver warning names the chmod repair"
+chmod 644 "$T/unreadable-resolver/.skilled/hooks/shared/hook-flags.sh"
+
+fixture "$T/broken-resolver" "$OPTED_IN"
+chk "$(change "$T/broken-resolver" file.txt one)" "0" "a commit before the resolver is broken exits 0"
+br_old="$(git -C "$T/broken-resolver" rev-parse HEAD)"
+chk "$(live_for "$br_old" on-commit)$(live_for "$br_old" lint-commit)" "11" "the commit queues one request per bot before the resolver is broken"
+rm "$T/broken-resolver/.skilled/hooks/shared/hook-flags.sh"
+printf 'false\n' > "$T/broken-resolver/.skilled/hooks/shared/hook-flags.sh"
+chk "$(amend "$T/broken-resolver")" "0" "an amend with the resolver broken exits 0"
+chk "$(live_for "$br_old" on-commit)$(live_for "$br_old" lint-commit)" "11" "a broken resolver supersedes nothing"
+chk "$(grep -c 'resolver unavailable; the bots supersede is skipped for this rewrite' "$T/last-stderr")" "1" "the broken resolver prints one warning line for the supersede"
+chk "$(grep 'bots supersede is skipped' "$T/last-stderr" | grep -c 'git restore')" "1" "the broken resolver warning names the restore repair"
+
+# ── 10. no row started a bot ──
 chk "$(find "$T/state" -path '*/records/*' -type f | wc -l | tr -d ' ')" "0" "no row wrote a run record"
 
 echo

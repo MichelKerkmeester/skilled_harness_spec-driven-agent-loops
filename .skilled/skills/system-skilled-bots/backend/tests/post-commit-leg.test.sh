@@ -168,6 +168,15 @@ chk "$(find "$T/state" -path '*/leases/*' -type f | wc -l | tr -d ' ')" "0" "no 
 chk "$(commit "$T/trusted" AI_SESSION_CHILD=1)" "0" "a commit made by a dispatched session exits 0"
 chk "$(inbox_count)" "3" "a commit made by a dispatched session enqueues one request"
 
+# ── 12. a missing kill-switch resolver skips the enqueue with one warning line ──
+fixture "$T/no-resolver" "$OPTED_IN"
+rm "$T/no-resolver/.skilled/hooks/shared/hook-flags.sh"
+chk "$(commit "$T/no-resolver")" "0" "a commit with the resolver missing exits 0"
+chk "$(inbox_count)" "3" "a missing resolver enqueues nothing"
+chk "$(grep -c 'WARNING \[gate:hook-flags\]' "$T/last-stderr")" "1" "the skip prints exactly one warning line"
+chk "$(grep -c 'bots enqueue is skipped' "$T/last-stderr")" "1" "the warning says the enqueue was skipped"
+chk "$(grep -c 'git restore' "$T/last-stderr")" "1" "the warning names the repair"
+
 echo
 echo "post-commit-leg: $pass passed, $fail failed"
 [[ "$fail" -eq 0 ]]

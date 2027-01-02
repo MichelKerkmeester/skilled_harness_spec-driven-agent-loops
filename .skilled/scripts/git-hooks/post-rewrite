@@ -80,7 +80,8 @@ fi
 # git's old and new pairs to the bots CLI, which supersedes each waiting request of an
 # old SHA with one for its new SHA. It is gated exactly like the post-commit leg: a
 # bots config that opts in, outside a bot run, the CLI reached only through the trusted
-# source root with the dispatched session's child marker cleared, and the same switch.
+# source root with the dispatched session's child marker cleared, the same switch and
+# the same kill-switch resolver.
 # A refused supersede prints one line on stderr, and the leg never fails the rewrite.
 __pr_kind="${1:-}"
 # The bots folder in the root wins. A linked source tree belongs to another checkout, so its config never counts here.
@@ -95,7 +96,9 @@ if { [ "$__pr_kind" = "amend" ] || [ "$__pr_kind" = "rebase" ]; } \
   && [ -z "${SKILLED_BOT_RUN_ID:-}" ] \
   && [ -f "$SOURCE_ROOT/bin/bots.cjs" ] && command -v node >/dev/null 2>&1; then
   {
-    __pr_bots_enabled=1
+    # The leg rewrites a waiting request, so it stays off unless the resolver confirms it:
+    # a missing or broken resolver skips the supersede with one warning line.
+    __pr_bots_enabled=0
     if [ -r "$SOURCE_ROOT/hooks/shared/hook-flags.sh" ]; then
       __hf_root="$REPO_ROOT"
       set +e
@@ -104,8 +107,17 @@ if { [ "$__pr_kind" = "amend" ] || [ "$__pr_kind" = "rebase" ]; } \
       __pr_bots_hf_rc=$?
       set -e
       if [ "$__pr_bots_hf_rc" -eq 0 ] && command -v hook_enabled >/dev/null 2>&1; then
-        hook_enabled bots-enqueue || __pr_bots_enabled=0
+        hook_enabled bots-enqueue && __pr_bots_enabled=1
+      else
+        printf 'WARNING [gate:hook-flags]: resolver unavailable; the bots supersede is skipped for this rewrite. Next: from %q: git restore --source=HEAD --staged --worktree -- %q\n' \
+          "$REPO_ROOT" "$SOURCE_REL/hooks/shared/hook-flags.sh" >&2
       fi
+    elif _in_toolchain_repo && [ -e "$SOURCE_ROOT/hooks/shared/hook-flags.sh" ]; then
+      printf 'WARNING [gate:hook-flags]: %s is unreadable; the bots supersede is skipped for this rewrite. Next: from %q: chmod +r %q\n' \
+        "$SOURCE_ROOT/hooks/shared/hook-flags.sh" "$REPO_ROOT" "$SOURCE_REL/hooks/shared/hook-flags.sh" >&2
+    elif _in_toolchain_repo; then
+      printf 'WARNING [gate:hook-flags]: %s is missing; the bots supersede is skipped for this rewrite. Next: from %q: git restore --source=HEAD --staged --worktree -- %q\n' \
+        "$SOURCE_ROOT/hooks/shared/hook-flags.sh" "$REPO_ROOT" "$SOURCE_REL/hooks/shared/hook-flags.sh" >&2
     fi
     if [ "$__pr_bots_enabled" = "1" ]; then
       __pr_bots_pairs="$(cat)"

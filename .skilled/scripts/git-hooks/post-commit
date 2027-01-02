@@ -81,8 +81,10 @@ fi
 if [ "${SPECKIT_AUTOSYNC:-0}" = "1" ] && [ -n "${SPECKIT_LIVE_BRANCH:-}" ]; then
   # Master live-sync switch: SYSTEM_LIVE_SYNC_DISABLED (or the master SYSTEM_HOOKS_DISABLED)
   # stops the whole publish leg with one flag; the finer SPECKIT_AUTOSYNC=0 opt-out
-  # keeps working underneath. Absent resolver means enabled (fail-open).
-  __pc_ls_enabled=1
+  # keeps working underneath. The leg publishes the operator's commit, so it stays off
+  # unless the resolver confirms it: a missing or broken resolver skips the publish
+  # with one warning line instead of releasing it.
+  __pc_ls_enabled=0
   if [ -r "$SOURCE_ROOT/hooks/shared/hook-flags.sh" ]; then
     __hf_root="$REPO_ROOT"
     set +e
@@ -91,17 +93,17 @@ if [ "${SPECKIT_AUTOSYNC:-0}" = "1" ] && [ -n "${SPECKIT_LIVE_BRANCH:-}" ]; then
     __pc_hf_rc=$?
     set -e
     if [ "$__pc_hf_rc" -eq 0 ] && command -v hook_enabled >/dev/null 2>&1; then
-      hook_enabled live-sync || __pc_ls_enabled=0
+      hook_enabled live-sync && __pc_ls_enabled=1
     else
-      echo "WARNING [gate:hook-flags]: resolver unavailable; continuing with live-sync enabled." >&2
+      printf 'WARNING [gate:hook-flags]: resolver unavailable; the live-sync publish is skipped for this commit. Next: from %q: git restore --source=HEAD --staged --worktree -- %q\n' \
+        "$REPO_ROOT" "$SOURCE_REL/hooks/shared/hook-flags.sh" >&2
     fi
   elif _in_toolchain_repo && [ -e "$SOURCE_ROOT/hooks/shared/hook-flags.sh" ]; then
-    echo "WARNING [gate:hook-flags]: $SOURCE_ROOT/hooks/shared/hook-flags.sh is unreadable; continuing with live-sync enabled." >&2
-    printf 'Next: from %q: chmod +r %q\n' "$REPO_ROOT" "$SOURCE_REL/hooks/shared/hook-flags.sh" >&2
+    printf 'WARNING [gate:hook-flags]: %s is unreadable; the live-sync publish is skipped for this commit. Next: from %q: chmod +r %q\n' \
+      "$SOURCE_ROOT/hooks/shared/hook-flags.sh" "$REPO_ROOT" "$SOURCE_REL/hooks/shared/hook-flags.sh" >&2
   elif _in_toolchain_repo; then
-    echo "WARNING [gate:hook-flags]: $SOURCE_ROOT/hooks/shared/hook-flags.sh is missing; continuing with live-sync enabled." >&2
-    printf 'Next: from %q: git restore --source=HEAD --staged --worktree -- %q\n' "$REPO_ROOT" "$SOURCE_REL/hooks/shared/hook-flags.sh" >&2
-    echo "  That copies HEAD over both the index and the working tree, so any staged or unstaged edit to the file is lost." >&2
+    printf 'WARNING [gate:hook-flags]: %s is missing; the live-sync publish is skipped for this commit. Next: from %q: git restore --source=HEAD --staged --worktree -- %q\n' \
+      "$SOURCE_ROOT/hooks/shared/hook-flags.sh" "$REPO_ROOT" "$SOURCE_REL/hooks/shared/hook-flags.sh" >&2
   fi
   if [ "$__pc_ls_enabled" = "1" ]; then
     _as_git_dir="$(git rev-parse --absolute-git-dir 2>/dev/null || true)"
@@ -142,7 +144,9 @@ if [ -f "$__pc_bots_config" ] \
   && [ -z "${SKILLED_BOT_RUN_ID:-}" ] \
   && [ -f "$SOURCE_ROOT/bin/bots.cjs" ] && command -v node >/dev/null 2>&1; then
   {
-    __pc_bots_enabled=1
+    # The leg writes a run request, so it stays off unless the resolver confirms it:
+    # a missing or broken resolver skips the enqueue with one warning line.
+    __pc_bots_enabled=0
     if [ -r "$SOURCE_ROOT/hooks/shared/hook-flags.sh" ]; then
       __hf_root="$REPO_ROOT"
       set +e
@@ -151,8 +155,17 @@ if [ -f "$__pc_bots_config" ] \
       __pc_bots_hf_rc=$?
       set -e
       if [ "$__pc_bots_hf_rc" -eq 0 ] && command -v hook_enabled >/dev/null 2>&1; then
-        hook_enabled bots-enqueue || __pc_bots_enabled=0
+        hook_enabled bots-enqueue && __pc_bots_enabled=1
+      else
+        printf 'WARNING [gate:hook-flags]: resolver unavailable; the bots enqueue is skipped for this commit. Next: from %q: git restore --source=HEAD --staged --worktree -- %q\n' \
+          "$REPO_ROOT" "$SOURCE_REL/hooks/shared/hook-flags.sh" >&2
       fi
+    elif _in_toolchain_repo && [ -e "$SOURCE_ROOT/hooks/shared/hook-flags.sh" ]; then
+      printf 'WARNING [gate:hook-flags]: %s is unreadable; the bots enqueue is skipped for this commit. Next: from %q: chmod +r %q\n' \
+        "$SOURCE_ROOT/hooks/shared/hook-flags.sh" "$REPO_ROOT" "$SOURCE_REL/hooks/shared/hook-flags.sh" >&2
+    elif _in_toolchain_repo; then
+      printf 'WARNING [gate:hook-flags]: %s is missing; the bots enqueue is skipped for this commit. Next: from %q: git restore --source=HEAD --staged --worktree -- %q\n' \
+        "$SOURCE_ROOT/hooks/shared/hook-flags.sh" "$REPO_ROOT" "$SOURCE_REL/hooks/shared/hook-flags.sh" >&2
     fi
     __pc_bots_sha="$(git rev-parse HEAD 2>/dev/null || true)"
     if [ "$__pc_bots_enabled" = "1" ] && [ -n "$__pc_bots_sha" ]; then

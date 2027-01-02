@@ -99,7 +99,7 @@ chk "$(grep -c 'guard library is missing.*(post-merge)' "$T/err.txt")" "1" "post
 chk "$(grep -A1 'guard library is missing.*(post-merge)' "$T/err.txt" | grep -cF "Next: from $(cd "$T" && pwd -P): bash .opencode/scripts/install-git-hooks.sh")" "1" \
   "post-merge names the installer under the fixture's source root, from the repository root"
 
-# ── 4. an autosync commit warns about a missing kill switch and a missing publisher ──
+# ── 4. an autosync commit with a missing kill switch skips the publish ──
 setup_repo
 mkdir -p "$T/.opencode/skills/system-spec-kit"
 printf 'sentinel\n' > "$T/.opencode/skills/system-spec-kit/SKILL.md"
@@ -109,7 +109,8 @@ git -C "$T" worktree add -q -b live-wip "$LINKED" 2>/dev/null
 printf 'next\n' > "$LINKED/next.txt"; git -C "$LINKED" add next.txt
 SPECKIT_AUTOSYNC=1 SPECKIT_LIVE_BRANCH=live git -C "$LINKED" commit -qm next 2>"$T/err.txt"
 chk "$(grep -c 'hook-flags.sh is missing' "$T/err.txt")" "1" "an autosync commit warns about a missing kill switch"
-chk "$(grep -c 'git-sync.sh is missing' "$T/err.txt")" "1" "an autosync commit warns about a missing publisher"
+chk "$(grep -c 'live-sync publish is skipped' "$T/err.txt")" "1" "the warning says the publish was skipped"
+chk "$(grep -c 'git-sync.sh is missing' "$T/err.txt")" "0" "a missing kill switch stops the leg before the publisher is checked"
 chk "$(grep -cF "Next: from $(cd "$LINKED" && pwd -P): git restore --source=HEAD --staged --worktree -- .opencode/hooks/shared/hook-flags.sh" "$T/err.txt")" "1" \
   "the missing kill switch restore runs from the worktree root"
 # A kill switch that exists but cannot be read gets a chmod, never a restore.
@@ -117,6 +118,7 @@ mkdir -p "$LINKED/.opencode/hooks/shared"
 printf ':\n' > "$LINKED/.opencode/hooks/shared/hook-flags.sh"; chmod 000 "$LINKED/.opencode/hooks/shared/hook-flags.sh"
 printf 'again\n' > "$LINKED/again.txt"; git -C "$LINKED" add again.txt
 SPECKIT_AUTOSYNC=1 SPECKIT_LIVE_BRANCH=live git -C "$LINKED" commit -qm again 2>"$T/err.txt"
+chk "$(grep -c 'live-sync publish is skipped' "$T/err.txt")" "1" "the unreadable kill switch warning says the publish was skipped"
 chk "$(grep -cF "Next: from $(cd "$LINKED" && pwd -P): chmod +r .opencode/hooks/shared/hook-flags.sh" "$T/err.txt")" "1" \
   "the unreadable kill switch chmod runs from the worktree root"
 chmod 644 "$LINKED/.opencode/hooks/shared/hook-flags.sh"
