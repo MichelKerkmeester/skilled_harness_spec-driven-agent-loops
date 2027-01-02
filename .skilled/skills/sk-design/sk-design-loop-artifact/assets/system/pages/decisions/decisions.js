@@ -26,6 +26,7 @@ VIEWS.decisions = {
           { class: 'questions' },
           D.need.map((q) => h('article', { class: 'box' }, question(q))),
         ),
+        h('div', { class: 'box' }, answerBar()),
       ],
       (D.made.length || D.found.length) && [
         partHead('Decisions', 'What is decided and what was found on the way'),

@@ -9,7 +9,7 @@ trigger_phrases:
   - "board build refused"
 importance_tier: normal
 contextType: reference
-version: 1.0.8.0
+version: 1.0.9.0
 ---
 
 # Loop Progress Artifact Command Reference
@@ -50,7 +50,7 @@ node .skilled/skills/sk-design/sk-design-loop-artifact/scripts/board.cjs <comman
 | `story` | `--out <dir>` | Prints the topics of the before and after, the done items no topic names, at most 40, and how to write them in one call |
 | `todo` | | Names other work that still owes a note or evidence, each with its command, else prints `nothing to write`. An item never owes a note |
 | `build` | | Checks everything, then writes `board.html` and, for a live artifact, `board-live.html` into the folder that owns the artifact. Pages an older version left in the `specs` folder go |
-| `published` | `--url <https address>`, `--version <id>`, `--replace`, `--out <dir>` | Stores the address, the version and what was published. An update needs no `--url` |
+| `published` | `--url <https address>`, `--version <id>`, `--replace`, `--saves`, `--out <dir>` | Stores the address, the version and what was published. `--saves` says the page declares its answer store. An update needs no `--url` |
 | `status` | | The answer, the counts, the local page, the address, and current or behind |
 | `check` | | Opens the built pages in a headless browser and reports faults |
 
@@ -67,8 +67,9 @@ One call takes one form. Options of another form are refused.
 | `--purpose <text>` | | |
 | `--title <text>`, the artifact title | | |
 | `--other <title>` | `--state`, `--text`, and `--evidence` when done | `--kind` |
-| `--ask <title>` | `--text` | `--advice`, `--group` |
+| `--ask <title>` | `--text` | `--advice`, `--option <answer>` once per choice, `--group` |
 | `--answered <title>` | | |
+| `--answers <path>`, or `-` for the standard input | The text a page copied, or the rows of its collection `answers` | |
 | `--decision <title>` | `--text` | `--group` |
 | `--found <title>` | `--text` | |
 | `--change <title>` | `--before`, `--text` with what changed, `--after` | `--spec <id>`, once per related spec |

@@ -68,7 +68,13 @@
           "title": { "type": "string" },
           "group": { "type": ["string", "null"] },
           "detail": { "type": "string" },
-          "advice": { "type": ["string", "null"] }
+          "advice": { "type": ["string", "null"] },
+          "options": {
+            "type": "array",
+            "description": "The answers to choose from. Without them the page offers to follow the advice or not.",
+            "items": { "type": "string" }
+          },
+          "at": { "type": ["string", "null"], "description": "When it was first asked. Part of the id its answer is stored under." }
         }
       }
     },
@@ -122,7 +128,8 @@
       "description": "The version and the content hash of the published live page. The address stands in board.json.",
       "properties": {
         "version": { "type": ["string", "null"] },
-        "hash": { "type": ["string", "null"] }
+        "hash": { "type": ["string", "null"] },
+        "saves": { "type": "boolean", "description": "Whether the live page declares the store that keeps its answers." }
       }
     }
   }

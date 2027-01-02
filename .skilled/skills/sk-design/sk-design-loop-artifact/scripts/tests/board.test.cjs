@@ -20,6 +20,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
 const { execFile } = require('node:child_process');
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1886,6 +1887,100 @@ case_('[docs] a page meant for git holds no text', async () => {
     const b = await board(r, packet, 'build');
     assert.strictEqual(b.code, 0, b.err);
     assert.deepStrictEqual(docsOf(pageFile(r, 'overview')), {}, 'the tracked page holds no texts');
+  } finally {
+    gone(dir);
+  }
+});
+
+// ---- Answers. The page writes the text and the rows, the command reads both.
+
+// The text the page copies, made by the script of the page itself from its data.
+function copiedText(data, given) {
+  const code = fs.readFileSync(path.join(path.dirname(BOARD), '..', 'assets', 'system', 'model', 'answers.js'), 'utf8');
+  const kept = JSON.stringify(Object.fromEntries(data.need.map((q) => [q.id, given[q.title]]).filter(([, a]) => a)));
+  const scope = { D: data, packet: P, localStorage: { getItem: () => kept, setItem() {} } };
+  return vm.runInNewContext(code + '\nanswersText();', scope);
+}
+const sendIn = (cwd, packet, text, ...args) =>
+  new Promise((resolve) => {
+    const child = execFile(NODE, [BOARD, 'note', '--answers', '-', '--packet', packet, ...args], { cwd, encoding: 'utf8' }, (e, out, err) => resolve({ code: e ? e.code : 0, out, err }));
+    child.stdin.end(text);
+  });
+
+case_('[answers] the text a page copies turns its questions into decisions', async () => {
+  const dir = space();
+  try {
+    const r = await repo(dir, { ...parent(P), ...phase(P + '/001-one', 'One', 'Draft') });
+    const packet = path.join(r, P);
+    await board(r, packet, 'set', '--answer', 'local');
+    await board(r, packet, 'note', '--ask', 'Keep it?', '--text', 'It is large.', '--advice', 'Yes, it is safe.');
+    await board(r, packet, 'note', '--ask', 'Which one?', '--text', 'There are two.', '--option', 'The red one', '--option', 'The blue one');
+    await board(r, packet, 'note', '--ask', 'And when?', '--text', 'No hurry.');
+    assert.strictEqual((await board(r, packet, 'build')).code, 0);
+    const data = dataOf(pageFile(r, 'overview'));
+    assert.deepStrictEqual(data.need[1].options, ['The red one', 'The blue one'], 'the page holds the choices');
+    assert.ok(data.need.every((q) => /^[0-9a-f]{16}$/.test(q.id) && !('at' in q)), 'an id holds no word of the question');
+    const text = copiedText(data, { 'Keep it?': { choice: 'Follow the advice', note: '' }, 'Which one?': { choice: 'The red one', note: 'Not now.\nIn March.' } });
+    const x = await sendIn(r, packet, text);
+    assert.strictEqual(x.code, 0, x.err);
+    assert.ok(/answered: 2, still open: 1/.test(x.out), x.out);
+    const notes = JSON.parse(fs.readFileSync(notesFile(packet), 'utf8'));
+    assert.deepStrictEqual(notes.made.map((m) => [m.title, m.detail]), [
+      ['Keep it?', 'Follow the advice: Yes, it is safe.'],
+      ['Which one?', 'The red one Note: Not now. / In March.'],
+    ]);
+    assert.deepStrictEqual(notes.need.map((q) => q.title), ['And when?'], 'the unanswered question waits on');
+  } finally {
+    gone(dir);
+  }
+});
+
+case_('[answers] stored rows count by id, so an old row never answers a question asked again', async () => {
+  const dir = space();
+  try {
+    const r = await repo(dir, { ...parent(P), ...phase(P + '/001-one', 'One', 'Draft') });
+    const packet = path.join(r, P);
+    const ask = (text) => board(r, packet, 'note', '--ask', 'Push now?', '--text', text);
+    const idNow = async () => {
+      await board(r, packet, 'build');
+      return dataOf(pageFile(r, 'overview')).need[0].id;
+    };
+    await board(r, packet, 'set', '--answer', 'local');
+    await ask('All is green.');
+    const id = await idNow();
+    await ask('All is still green.');
+    assert.strictEqual(await idNow(), id, 'a corrected open question keeps its answer');
+    const row = JSON.stringify({ id, data: { answer: 'Yes', note: '' } });
+    for (const sent of ['{"documents":[' + row + ']}', row + '\n' + JSON.stringify({ id: 'gone', data: { answer: 'No' } })]) {
+      const x = await sendIn(r, packet, sent);
+      assert.ok(x.out.includes(sent.startsWith('{"doc') ? 'answered: 1' : 'answered: 0'), x.out + x.err);
+      if (sent.startsWith('{"doc')) await ask('The next version.');
+    }
+    const again = await idNow();
+    assert.notStrictEqual(again, id, 'asked again it is a new question');
+    const old = await sendIn(r, packet, JSON.stringify({ id: again, data: { choice: 'Follow the advice', answer: 'Follow the advice: Yes.', advice: 'Yes.' } }));
+    assert.ok(/changed since its answer/.test(old.out) && old.out.includes('answered: 0'), 'a yes to other advice does not count: ' + old.out);
+  } finally {
+    gone(dir);
+  }
+});
+
+case_('[answers] a live page with questions is told once to keep answers, then to read them', async () => {
+  const dir = space();
+  try {
+    const r = await repo(dir, { ...parent(P), ...phase(P + '/001-one', 'One', 'Draft') });
+    const packet = path.join(r, P);
+    await board(r, packet, 'note', '--ask', 'Push now?', '--text', 'All is green.');
+    const first = showLines((await board(r, packet, 'show')).out);
+    assert.ok(first.next.includes('"path":"answers","read":"owner","write":"owner"') && first.next.includes('--saves'), first.next);
+    await board(r, packet, 'published', '--url', PUB_ONE, '--version', 'v1', '--saves');
+    const second = showLines((await board(r, packet, 'show')).out);
+    assert.ok(/^The live page is current/.test(second.next) && second.answers.includes('note --answers -'), JSON.stringify(second));
+    await board(r, packet, 'note', '--now', 'More');
+    const third = showLines((await board(r, packet, 'show')).out);
+    assert.ok(!third.next.includes('declare'), 'an update declares nothing again: ' + third.next);
+    await board(r, packet, 'published', '--version', 'v2');
+    assert.ok(showLines((await board(r, packet, 'show')).out).answers, 'an update keeps the store');
   } finally {
     gone(dir);
   }

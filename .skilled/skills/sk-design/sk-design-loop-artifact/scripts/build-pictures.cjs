@@ -69,6 +69,12 @@ const PICTURES = {
   },
   'system/organisms/chart/chart': { page: BOARD, view: 'overview', at: '.chart' },
   'system/organisms/changes/changes': { page: BOARD, view: 'overview', at: '.topic' },
+  'system/organisms/questions/questions': {
+    page: BOARD,
+    view: 'overview',
+    at: '.box:has(.answers)',
+    press: ['.choices button'],
+  },
   'system/pages/router/router': { page: BOARD, view: 'board', at: '.bar' },
   'system/pages/router/router-light': { page: BOARD, view: 'board', at: '.bar', theme: 'light' },
   ...viewPictures('overview'),

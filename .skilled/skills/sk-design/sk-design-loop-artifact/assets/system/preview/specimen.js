@@ -120,12 +120,6 @@
           'div',
           { class: 'specimen-line' },
           itemLine(items[0], 'A second line of text.', formatDate(items[0].at)),
-          question({
-            group: '002 Import engine',
-            title: 'Keep blurred photos?',
-            detail: 'About 1,900 photos are too blurred to use.',
-            advice: 'Keep them in a separate folder.',
-          }),
         ),
       ),
     ),

@@ -1,6 +1,6 @@
 {
   "baseline_prose_count": 501,
-  "derived_count": 881,
+  "derived_count": 882,
   "directories": [
     ".",
     ".claude",
@@ -304,6 +304,7 @@
     ".skilled/skills/sk-design/sk-design-loop-artifact/assets/system/organisms/lead",
     ".skilled/skills/sk-design/sk-design-loop-artifact/assets/system/organisms/list",
     ".skilled/skills/sk-design/sk-design-loop-artifact/assets/system/organisms/panel",
+    ".skilled/skills/sk-design/sk-design-loop-artifact/assets/system/organisms/questions",
     ".skilled/skills/sk-design/sk-design-loop-artifact/assets/system/pages",
     ".skilled/skills/sk-design/sk-design-loop-artifact/assets/system/pages/board",
     ".skilled/skills/sk-design/sk-design-loop-artifact/assets/system/pages/decisions",

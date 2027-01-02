@@ -40,7 +40,13 @@ VIEWS.overview = {
             'div',
             { class: 'bento b' },
             working,
-            panel('Questions for you', 'Each one waits for your answer', '', D.need.map(question)),
+            panel(
+              'Questions for you',
+              'Each one waits for your answer',
+              '',
+              D.need.map(question),
+              answerBar(),
+            ),
           )
         : working,
       panel(

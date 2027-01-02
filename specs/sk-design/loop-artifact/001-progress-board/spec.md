@@ -127,6 +127,7 @@ Any deep loop and any parent goal with child goals can have a board that stays r
 | 20 | 020-one-question-in-the-same-words/ | A request in plain words asks once, in the words the tool prints. | Complete |
 | 21 | 021-board-and-list-in-one/ | Board and list in one view, file trees in the panel and a graph that shows how phases connect. | Complete |
 | 22 | 022-loop-progress-artifact-name/ | The docs name the page the loop progress artifact, and the command, the file names and the old keywords stay | Complete |
+| 23 | 023-answer-on-the-page/ | Questions take an answer on the page. A live page saves it, and one button copies all answers. | In Progress |
 
 ### Phase Transition Rules
 
@@ -160,6 +161,7 @@ Any deep loop and any parent goal with child goals can have a board that stays r
 | 019-pages-in-the-packet | 020-one-question-in-the-same-words | Every board has its page in its own spec folder | The requirements of 019-pages-in-the-packet |
 | 020-one-question-in-the-same-words | 021-board-and-list-in-one | Plain words ask once | The requirements of 020-one-question-in-the-same-words |
 | 021-board-and-list-in-one | 022-loop-progress-artifact-name | Phase 021 is closed and the one-view page stands | The acceptance rows of 021-board-and-list-in-one |
+| 022-loop-progress-artifact-name | 023-answer-on-the-page | Phase 022 is on main | The acceptance rows of 022-loop-progress-artifact-name |
 <!-- /ANCHOR:phase-map -->
 
 ---

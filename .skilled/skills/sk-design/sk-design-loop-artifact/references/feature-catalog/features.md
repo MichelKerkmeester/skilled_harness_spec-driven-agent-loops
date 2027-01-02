@@ -1,7 +1,7 @@
 ---
 title: "sk-design-loop-artifact: Artifact features"
 description: "Feature catalog for artifact basics, pages and integrations."
-version: 1.0.13.0
+version: 1.0.14.0
 importance_tier: "normal"
 contextType: "general"
 trigger_phrases:
@@ -66,7 +66,7 @@ trigger_phrases:
 
 # sk-design-loop-artifact: Artifact features
 
-[All features](feature-catalog.md) · [Ask and store the answer](#ask-and-store-the-answer) · [States from a loop](#states-from-a-loop) · [States from phase records](#states-from-phase-records) · [Notes and todo](#notes-and-todo) · [Show and the four views](#show-and-the-four-views) · [Before and after](#before-and-after) · [Privacy scan](#privacy-scan) · [Page names and ignored files](#page-names-and-ignored-files) · [Links to folders](#links-to-folders) · [The live page and its address](#the-live-page-and-its-address) · [Page checks](#page-checks) · [The card and the panel of an item](#the-card-and-the-panel-of-an-item) · [Theme](#theme) · [Refresh by the loop runner](#refresh-by-the-loop-runner) · [Refresh after a save](#refresh-after-a-save) · [The question in the commands](#the-question-in-the-commands) · [The board line of a handover](#the-board-line-of-a-handover)
+[All features](feature-catalog.md) · [Ask and store the answer](#ask-and-store-the-answer) · [States from a loop](#states-from-a-loop) · [States from phase records](#states-from-phase-records) · [Notes and todo](#notes-and-todo) · [Show and the four views](#show-and-the-four-views) · [Before and after](#before-and-after) · [Privacy scan](#privacy-scan) · [Page names and ignored files](#page-names-and-ignored-files) · [Links to folders](#links-to-folders) · [The live page and its address](#the-live-page-and-its-address) · [Page checks](#page-checks) · [The card and the panel of an item](#the-card-and-the-panel-of-an-item) · [Theme](#theme) · [Answers on the page](#answers-on-the-page) · [Refresh by the loop runner](#refresh-by-the-loop-runner) · [Refresh after a save](#refresh-after-a-save) · [The question in the commands](#the-question-in-the-commands) · [The board line of a handover](#the-board-line-of-a-handover)
 
 ---
 
@@ -157,7 +157,7 @@ Use note to write the artifact's memory and todo to name work that still owes a 
 - `note` writes them, `todo` names other work that still owes a note or evidence, and the build refuses only while other work has no note or done other work has no evidence.
 - `note --item <id> --text <text>` notes a loop item or a phase, with an optional title and phase folder. An item without a written note carries the first sentence of the description in its spec, cut at 200 characters.
 - `note --now <text>` and `--purpose <text>` set the header lines.
-- `note --decision <title> --text <text>` records a decision, `--ask <title> --text <text>` records a question that waits, and `--answered <title>` removes it. The notes live in `board-notes.json` in the owning folder, in the shape the notes schema declares. The build names other work without a note, and done other work without evidence, on stderr before it writes anything. An item is never named.
+- `note --decision <title> --text <text>` records a decision, `--ask <title> --text <text>` records a question that waits, and `--answered <title>` removes it. `--answers` takes what the owner answered on the page and makes each answered question a decision. The notes live in `board-notes.json` in the owning folder, in the shape the notes schema declares. The build names other work without a note, and done other work without evidence, on stderr before it writes anything. An item is never named.
 
 ### Limits
 
@@ -419,6 +419,40 @@ Use this to change the colours of the built pages.
 | `.skilled/skills/sk-design/sk-design-loop-artifact/scripts/build-previews.cjs` | Code | Writes the design system page and the sample artifact |
 | `.skilled/skills/sk-design/sk-design-loop-artifact/scripts/tests/board.test.cjs` | Test | The theme cases of the generator |
 | `.skilled/skills/sk-design/sk-design-loop-artifact/scripts/tests/guard.test.cjs` | Test | The previews match their parts |
+
+---
+
+
+---
+
+## Answers on the page
+
+Use this to answer the open questions where you read them, and to bring the answers to the session.
+
+**Example:** `board.cjs note --packet specs/board-loop --answers -`
+
+### How it works
+
+- Each question offers its own choices, or following the advice or not, and a field for notes.
+- A live page that declares the capability `db` saves each answer in the collection `answers` of the artifact. Its rule lets only the owner read and write them.
+- A page without that store keeps the answers in the browser.
+- One button copies all answers as text.
+- `note --answers` reads the stored rows or the copied text. Each answered question leaves the open questions and stands among the decisions.
+- A question asked again after its answer has a new id, so an old answer never counts for it.
+
+### Limits
+
+- The session has to fetch the answers. Nothing wakes it when the owner answers.
+- Somebody else who opens the page can copy answers but not save them.
+
+### Source
+
+| File | Type | Role |
+|---|---|---|
+| `.skilled/skills/sk-design/sk-design-loop-artifact/assets/system/model/answers.js` | Code | The answers, where they are saved and the copied text |
+| `.skilled/skills/sk-design/sk-design-loop-artifact/assets/system/organisms/questions/questions.js` | Code | The buttons, the notes and the answer bar |
+| `.skilled/skills/sk-design/sk-design-loop-artifact/scripts/board.cjs` | Code | The ids, `note --answers` and the `answers` line of `show` |
+| `.skilled/skills/sk-design/sk-design-loop-artifact/scripts/tests/board.test.cjs` | Test | The round trip, the ids and the store hint |
 
 ---
 

@@ -16,7 +16,7 @@ What waits for your answer, what is decided and what was found.
 
 ## 2. WHAT YOU CAN DO
 
-- Read each question with its advice.
+- Read each question with its advice, answer it with a button or a note and copy all answers.
 - Look up what is decided.
 - Read what was found on the way.
 
@@ -26,7 +26,7 @@ What waits for your answer, what is decided and what was found.
 
 | Area | Holds | Built from |
 |---|---|---|
-| Questions for you | One box per question | [Line](../../molecules/line/README.md) |
+| Questions for you | One box per question and the answer bar | [Questions](../../organisms/questions/README.md) |
 | Decided | The answer and its date | [Line](../../molecules/line/README.md) |
 | Found on the way | Findings from the work | [Line](../../molecules/line/README.md) |
 
@@ -49,7 +49,7 @@ What waits for your answer, what is decided and what was found.
 
 ## 6. KEYBOARD AND SCREEN READER
 
-- The page is text. It takes no key of its own.
+- The questions take the keys of [Questions](../../organisms/questions/README.md). The rest is text.
 
 ---
 

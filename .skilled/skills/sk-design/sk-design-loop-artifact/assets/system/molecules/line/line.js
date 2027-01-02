@@ -3,7 +3,7 @@
 // ───────────────────────────────────────────────────────────────────
 'use strict';
 
-// Rows that stand in a box: a line for one item, a question for the reader, and the box itself.
+// Rows that stand in a box: a line for one item, and the box itself.
 
 /**
  * A box with a title that holds rows or a chart.
@@ -53,20 +53,3 @@ const itemLine = (i, sub, side) =>
 
 // The words for a box without rows.
 const emptyLine = (t) => h('p', { class: 'none' }, t);
-
-/**
- * One question that waits for the reader.
- *
- * @param {Object} q - Question with title, detail, group and advice
- * @returns {HTMLElement} The question
- */
-const question = (q) =>
-  h(
-    'div',
-    { class: 'ask' },
-    q.group && h('span', { class: 'kicker' }, h('span', { class: 'mono' }, q.group)),
-    h('h3', {}, q.title),
-    h('p', { class: 'muted' }, q.detail),
-    q.advice &&
-      h('p', { class: 'adv' }, h('span', { class: 'flag' }, 'Advice'), h('span', {}, q.advice)),
-  );

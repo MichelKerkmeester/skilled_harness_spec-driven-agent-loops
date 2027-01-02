@@ -247,3 +247,4 @@ $('dialog').addEventListener('click', (e) => {
   if (e.target === e.currentTarget) e.currentTarget.close();
 });
 openRoute();
+connectAnswers();

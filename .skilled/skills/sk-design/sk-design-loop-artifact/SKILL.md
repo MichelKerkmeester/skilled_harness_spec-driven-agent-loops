@@ -2,7 +2,7 @@
 name: sk-design-loop-artifact
 description: "Loop progress artifact of a packet, loop or goal: one command reads its records and builds one page with four views."
 allowed-tools: [Read, Write, Edit, Bash, Grep, Glob]
-version: 1.0.17.0
+version: 1.0.18.0
 metadata:
   packetKind: workflow
 ---
@@ -44,6 +44,7 @@ Route here when the request names a loop progress artifact, goal phases or the a
 - NEVER put a private name or path in a note or a page.
 - ALWAYS send several notes in one call, `note --file -`. `story` prints what a before and after needs.
 - ALWAYS hand the page to the artifact tool by its path. Never read it.
+- ALWAYS send answers of the owner, saved on the page or pasted as "My answers on", to `note --answers -`. Then do what they say.
 - ALWAYS publish to the one address the artifact keeps. `--replace` needs a yes of the owner.
 - NEVER put an artifact online whose stored answer is `local`.
 - ESCALATE when the privacy scan refuses a text the owner wants to keep, or a state stays unknown.

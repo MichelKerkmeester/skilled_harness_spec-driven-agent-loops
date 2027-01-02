@@ -18,7 +18,7 @@ Where the work stands, on one page.
 
 - Read how far the work is and what is next.
 - Open the board on one group.
-- Read the questions that wait for you.
+- Read and answer the questions that wait for you.
 
 ---
 

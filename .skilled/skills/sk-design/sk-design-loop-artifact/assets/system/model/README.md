@@ -9,7 +9,7 @@ The board data as words, lists and what the reader has chosen.
 | Fact | Value |
 |---|---|
 | Layer | Beside the layers. Every view reads it |
-| Code | [`words.js`](./words.js), [`board-data.js`](./board-data.js), [`view-state.js`](./view-state.js) |
+| Code | [`words.js`](./words.js), [`board-data.js`](./board-data.js), [`view-state.js`](./view-state.js), [`answers.js`](./answers.js) |
 | Picture | The six states this model gives an item |
 
 ---
@@ -51,6 +51,17 @@ The board data as words, lists and what the reader has chosen.
 | `scrollBehavior` | A smooth move, or a jump when the reader asked for less motion |
 | `troubleReason` | Why an item is in trouble |
 | `VIEWS` | The views by their name in the address |
+
+### `answers.js`
+
+| Name | Gives |
+|---|---|
+| `answers`, `answerOf`, `isAnswered` | What the reader answered |
+| `choicesOf`, `answerWords` | The choices of a question, and the answer in words |
+| `answersText` | All answers as the text for the chat |
+| `readBrowser`, `keepInBrowser`, `sendAnswer`, `setAnswer` | An answer kept in the browser and sent to the store of the artifact |
+| `savedWhere` | Where the answers stand: browser, saving, saved or failed |
+| `connectAnswers` | The store, when this page has one |
 
 ---
 

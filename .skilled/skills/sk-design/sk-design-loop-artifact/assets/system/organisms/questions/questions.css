@@ -1,0 +1,91 @@
+/* Questions. What waits for the reader, the buttons and notes that answer it and the copy bar. */
+.ask {
+  display: grid;
+  gap: var(--s-6);
+  align-content: start;
+  padding: var(--s-14) var(--s-18);
+  border-top: 1px solid var(--line);
+}
+.ask h3 {
+  font-weight: var(--w-h);
+}
+.ask p {
+  font-size: var(--t-s);
+}
+.adv {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-8);
+  padding: var(--s-8) var(--s-10);
+  border: 1px solid var(--gold-line);
+  border-radius: var(--r-m);
+  background: var(--gold-soft);
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-8);
+  margin-top: var(--s-4);
+}
+/* A choice is a text of somebody, so a long one wraps. */
+.choices .btn {
+  max-width: 100%;
+  padding-block: var(--s-4);
+  white-space: normal;
+}
+.choices [aria-pressed='true'],
+.btn.strong {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--surface);
+  font-weight: var(--w-b);
+}
+.btn.strong:disabled {
+  background: none;
+  border-color: var(--line);
+  color: var(--muted);
+  cursor: default;
+}
+.ask textarea,
+.answers textarea {
+  display: block;
+  width: 100%;
+  min-height: var(--s-38);
+  padding: var(--s-8) var(--s-10);
+  field-sizing: content;
+  resize: vertical;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-s);
+  background: none;
+  font: inherit;
+  font-size: var(--t-s);
+  color: inherit;
+}
+.ask textarea::placeholder {
+  color: var(--muted);
+}
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-10);
+  padding: var(--s-12) var(--s-18);
+  border-top: 1px solid var(--line);
+}
+.answers p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-10);
+  font-size: var(--t-s);
+}
+.answers .plain {
+  display: grid;
+  flex: 1 0 100%;
+  gap: var(--s-6);
+  font-size: var(--t-s);
+}
+.answers .saved {
+  color: var(--muted);
+}

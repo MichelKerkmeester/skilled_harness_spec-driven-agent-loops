@@ -7,6 +7,10 @@
 .questions .box {
   margin: 0;
 }
-.questions .ask {
+.questions .ask,
+.questions + .box .answers {
   border: 0;
+}
+.questions + .box {
+  margin-top: var(--s-14);
 }

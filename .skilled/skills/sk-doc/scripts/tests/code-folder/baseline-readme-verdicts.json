@@ -1,5 +1,5 @@
 {
-  "count": 1227,
+  "count": 1228,
   "mode": "readme",
   "results": [
     {
@@ -3329,6 +3329,16 @@
       "auto_fixable_count": 0,
       "blocking_errors": [],
       "document_type": "readme",
+      "file": ".skilled/skills/sk-design/sk-design-loop-artifact/assets/system/organisms/questions/README.md",
+      "return_code": 0,
+      "total_issues": 0,
+      "valid": true,
+      "warnings": []
+    },
+    {
+      "auto_fixable_count": 0,
+      "blocking_errors": [],
+      "document_type": "readme",
       "file": ".skilled/skills/sk-design/sk-design-loop-artifact/assets/system/pages/README.md",
       "return_code": 0,
       "total_issues": 0,
@@ -3426,8 +3436,8 @@
       "warnings": [
         {
           "auto_fixable": false,
-          "line": 22,
-          "line_number": 22,
+          "line": 23,
+          "line_number": 23,
           "message": "The OVERVIEW opens with a fenced block instead of orienting prose; add Purpose or When to Use first.",
           "severity": "warning",
           "type": "render_overview_orientation"

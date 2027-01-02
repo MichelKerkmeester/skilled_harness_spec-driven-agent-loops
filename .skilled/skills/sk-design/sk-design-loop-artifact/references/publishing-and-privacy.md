@@ -9,7 +9,7 @@ trigger_phrases:
   - "board page behind"
 importance_tier: normal
 contextType: reference
-version: 1.0.6.0
+version: 1.0.7.0
 ---
 
 # Publishing and Privacy
@@ -47,6 +47,10 @@ The owner keeps one address that always shows the newest artifact, and nothing p
 To leave a packet untouched, give `--out <dir>` to every command. The page, `board.json` and `board-notes.json` then stand in that folder, so the next update finds its notes, its address and its version there.
 
 `published` compares the page that was published with the page on disk, without its build time. A new design counts as a change too. When the notes or states change later, `show` asks for an update and `status` says `behind` until the next publish.
+
+### Keep the answers of the owner
+
+A page with questions needs a store, else its answers stay in one browser. `next` then asks to declare the capability `db` with the rule it prints. Only the owner of the artifact can read and write these answers. Declare once per artifact and give `published` the version that came last, with `--saves`. Without a tool for it, publish without the store: the page still copies its answers.
 
 ---
 

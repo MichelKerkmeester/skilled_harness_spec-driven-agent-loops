@@ -26,7 +26,7 @@ contextType: "general"
 | **Parent Spec** | ../spec.md |
 | **Phase** | 22 of 22 |
 | **Predecessor** | 021-board-and-list-in-one |
-| **Successor** | None |
+| **Successor** | 023-answer-on-the-page |
 | **Handoff Criteria** | The routing check prints that a plain request for a loop progress artifact returns `/design:board`, the generated routing files are rebuilt, the one test stage is green and sk-git finish lands the work on main |
 <!-- /ANCHOR:metadata -->
 

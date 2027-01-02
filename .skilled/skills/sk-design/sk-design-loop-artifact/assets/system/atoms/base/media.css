@@ -1,7 +1,7 @@
 /* Narrow windows, touch and motion. Joined last, because these rules override the parts above. */
 /* A phone keeps a hover after a tap, so only a pointer that hovers gets one. */
 @media (hover: hover) {
-  .btn:hover,
+  .btn:not([aria-pressed='true'], .strong):hover,
   .views a:not([aria-current]):hover,
   .lrow:hover,
   button.line:hover,
@@ -57,8 +57,14 @@
   .spec,
   .crow,
   .next,
+  .ask textarea,
   .zoom button {
     min-height: var(--s-44);
+  }
+  /* An iPhone zooms into a field with smaller text. */
+  .ask textarea,
+  .answers textarea {
+    font-size: var(--t-l);
   }
   .search input {
     height: var(--s-42);
@@ -144,6 +150,8 @@
     max-width: none;
   }
   .search input,
+  .ask textarea,
+  .answers textarea,
   .sel {
     font-size: var(--t-l);
   }
@@ -154,6 +162,12 @@
   }
   .search input {
     height: var(--s-42);
+  }
+  .ask textarea {
+    min-height: var(--s-44);
+  }
+  .answers .btn {
+    flex: 1 0 auto;
   }
   main {
     padding: var(--s-14) var(--s-16) var(--s-24);

@@ -1,6 +1,6 @@
 # Line
 
-Rows for a box: one item, or one question for the reader.
+Rows for a box: one item per row.
 
 ## 1. OVERVIEW
 
@@ -19,11 +19,11 @@ Rows for a box: one item, or one question for the reader.
 ### Use it for
 
 - A short list of items in a box.
-- A question that waits for an answer.
 
 ### Use something else
 
 - An item on the board: [Card](../card/README.md).
+- A question for the reader: [Questions](../../organisms/questions/README.md).
 
 ---
 
@@ -33,8 +33,6 @@ Rows for a box: one item, or one question for the reader.
 |---|---|---|
 | Box | A title, a second line and the rows | `.box` |
 | Row | State icon, the folder name as the caption, the description as the larger text, a last line and a date | `.line` |
-| Question | Group, title, detail and advice | `.ask` |
-| Advice | What the board recommends | `.adv` |
 | Empty | One line of words | `.none` |
 
 ---
@@ -45,14 +43,12 @@ Rows for a box: one item, or one question for the reader.
 |---|---|
 | Hover | `--hover` fills a row that can be pressed |
 | No rows | The box says so in words |
-| No advice | The question stands without the advice box |
 
 ---
 
 ## 5. KEYBOARD AND SCREEN READER
 
 - `Return`: opens the detail panel of a row.
-- A question is text and takes no key.
 
 ---
 
@@ -64,7 +60,6 @@ Rows for a box: one item, or one question for the reader.
 | `itemLine` | One item as a row |
 | `partHead` | The head of a part of a page |
 | `emptyLine` | The words of an empty box |
-| `question` | One question |
 
 ---
 

@@ -52,3 +52,9 @@ Every item as a row, in groups that fold.
 All that is known of one item.
 
 ![Detail panel](./panel/panel.png)
+
+### [Questions](./questions/README.md)
+
+What waits for the reader, with the buttons and the notes to answer it.
+
+![Questions](./questions/questions.png)

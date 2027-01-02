@@ -10,7 +10,7 @@ trigger_phrases:
   - "write before and after"
 importance_tier: normal
 contextType: reference
-version: 1.0.4.0
+version: 1.0.5.0
 ---
 
 # Writing Loop Progress Artifact Notes
@@ -72,9 +72,15 @@ A question on the artifact must be answerable from the artifact alone.
 - **Title**: the question itself, such as "Keep blurred photos?".
 - **Text**: the facts that matter, with sizes or counts.
 - **Advice**: what you would do and why. Leave it out only when you have no preference.
+- **Options**: the answers to choose from, when following the advice or not is too little. Name two to four.
 - **Group**: the group the question belongs to, so the views can point to it.
 
-When the answer comes, run `note --answered <title>` with the same title, and then `note --decision <title> --text <text>` with what was decided. The same title again replaces the earlier entry.
+The owner answers on the page, with a button, a note or both. The answers reach you in one of two ways:
+
+1. **Saved on the live page.** `show` prints an `answers` line. Read the collection `answers` of the artifact and send its rows to `note --answers -`.
+2. **Copied into the chat.** The text starts with "My answers on". Send it unchanged to `note --answers -`.
+
+The command makes each answered question a decision and prints it. Do what the answers say, then run `show`. An answer given in other words goes in with `note --answered <title>` and `note --decision <title> --text <text>`.
 
 ---
 

@@ -1,7 +1,7 @@
 ---
 title: "sk-design-loop-artifact: Feature Catalog"
 description: "Current-reality feature catalog of the loop progress artifact mode: the question and its stored answer, the states the artifact reads, the notes, the built page, the live address, and the places the mode meets the loop runner, a save, the commands and a handover."
-version: 1.0.10.0
+version: 1.0.11.0
 importance_tier: "normal"
 contextType: "general"
 trigger_phrases:
@@ -21,7 +21,7 @@ The loop progress artifact mode asks one question, stores one answer and turns a
 | Category | Features | Details |
 |---|---|---|
 | [Artifact basics](#artifact-basics) | 4 | [features.md](features.md) |
-| [Pages](#pages) | 9 | [features.md](features.md) |
+| [Pages](#pages) | 10 | [features.md](features.md) |
 | [Integrations](#integrations) | 4 | [features.md](features.md) |
 
 ---
@@ -50,6 +50,7 @@ The loop progress artifact mode asks one question, stores one answer and turns a
 | [Page checks](features.md#page-checks) | Runs the headless browser checks over the built pages and reports each fault by name. |
 | [The card and the panel of an item](features.md#the-card-and-the-panel-of-an-item) | Shows each item as a card on the board and its whole record with the files of its spec folder in a panel. |
 | [Theme](features.md#theme) | Applies the theme tokens stored in board.json to the built pages. |
+| [Answers on the page](features.md#answers-on-the-page) | Takes an answer to each open question on the page, saves it there and hands all answers to the session. |
 
 ---
 

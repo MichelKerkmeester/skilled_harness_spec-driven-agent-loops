@@ -657,13 +657,16 @@
  ],
  "need": [
   {
+   "id": "sample-blurred",
    "title": "Keep blurred photos?",
    "group": "002 Import engine",
    "detail": "About 1,900 photos are too blurred to use. They take 6 GB.",
    "advice": "Keep them in a separate folder. Deleting cannot be undone."
   },
   {
+   "id": "sample-albums",
    "title": "Who may see the albums?",
+   "options": ["By invitation", "The whole family"],
    "group": "004 Albums",
    "detail": "An album can be open to the whole family or by invitation.",
    "advice": "By invitation, because opening up later is easy."

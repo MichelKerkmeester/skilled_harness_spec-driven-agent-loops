@@ -50,7 +50,7 @@
     "entities": [],
     "causal_summary": "The release notes of v4.2.3.0 call the page the loop progress artifact, but the README and the skill docs still used the old name, so one thing had two names",
     "created_at": "2027-01-02T10:10:28Z",
-    "last_save_at": "2027-01-02T11:00:22.708Z",
+    "last_save_at": "2027-01-02T13:27:14.871Z",
     "save_lineage": "graph_only",
     "last_accessed_at": null,
     "source_docs": [
@@ -60,10 +60,10 @@
       "acceptance-criteria.md",
       "implementation-summary.md"
     ],
-    "source_fingerprint": "sha256:46e62bc534b10919e47831096ad22057763e93d2837ae8b9c1508401675d1500",
+    "source_fingerprint": "sha256:0b3146f62160804f34525ee277f19ee9f771aa47eb8055227057ade76ba64496",
     "source_fingerprint_docset": 3,
     "source_doc_hashes": {
-      "spec.md": "3caa2ba71c066ff3da9c09b55cdd64e1cfadcfad45f1bcee7a46c71775ff4d23",
+      "spec.md": "155ea1eef33b4b76782b32c506143009932cf05c30f40e8429c27bc2481a6426",
       "plan.md": "91724c19ce3fdce7bd6d61dbbdea513dc2fcc505379df4c198e812de3e8dcb2d",
       "tasks.md": "afed20d7f28e95b1beb39d3e5b043001d574edb81c33a9dfa559dc924e099c88",
       "implementation-summary.md": "672c7d14861a8393b6391d5e95ff89dcf76ec69871cae6f4ee5e2671fd58e84b"

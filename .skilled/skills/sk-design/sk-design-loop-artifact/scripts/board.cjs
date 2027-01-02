@@ -35,13 +35,13 @@ const OPTIONS = {
     item: 'value', text: 'value', title: 'value', phase: 'value',
     now: 'value', purpose: 'value',
     other: 'value', state: 'value', kind: 'value', evidence: 'value',
-    ask: 'value', advice: 'value', group: 'value', answered: 'value',
+    ask: 'value', advice: 'value', option: 'multi', group: 'value', answered: 'value', answers: 'value',
     decision: 'value', found: 'value',
     change: 'value', before: 'value', after: 'value', spec: 'multi',
     file: 'value', out: 'value',
   },
   build: {},
-  published: { url: 'value', version: 'value', replace: 'flag', out: 'value' },
+  published: { url: 'value', version: 'value', replace: 'flag', saves: 'flag', out: 'value' },
   story: { out: 'value' },
   todo: {},
   check: {},
@@ -226,6 +226,13 @@ function cleanTrees(trees) {
   return out;
 }
 
+// The id of a question, which its answer is stored under. It holds no word of the question, and
+// the moment of asking makes it new when the same question is asked again later.
+const questionId = (place, q) =>
+  crypto.createHash('sha256').update([guard.boardKey(place), q.title, q.at || ''].join('\n')).digest('hex').slice(0, 16);
+
+const pageQuestions = (place, notes) => (notes.need || []).map(({ at, ...q }) => ({ ...q, id: questionId(place, { ...q, at }) }));
+
 // Build the page data from the records and the notes. When pushed is given, items
 // and groups whose folder is not in that set get nolink, and the base is the https
 // address.
@@ -249,7 +256,7 @@ function buildPageData(place, notes, data, base, pushed) {
     groups,
     events: data.events || [],
     other: notes.other || [],
-    need: notes.need || [],
+    need: pageQuestions(place, notes),
     made: notes.made || [],
     found: notes.found || [],
     changes: notes.changes || [],
@@ -425,8 +432,9 @@ const NOTE_FORMS = {
   purpose: ['purpose'],
   title: ['title'],
   other: ['other', 'state', 'text', 'kind', 'evidence'],
-  ask: ['ask', 'text', 'advice', 'group'],
+  ask: ['ask', 'text', 'advice', 'option', 'group'],
   answered: ['answered'],
+  answers: ['answers'],
   decision: ['decision', 'text', 'group'],
   found: ['found', 'text'],
   change: ['change', 'before', 'text', 'after', 'spec'],
@@ -437,11 +445,16 @@ const CHANGE_NOTE = 'note --change <title> --before <text> --text <what changed>
 
 const FILE_NOTE = 'note --file -';
 
+const ANSWERS_NOTE = 'note --answers -';
+
+// What a live page declares to keep answers. Only the owner of the artifact reads and writes them.
+const ANSWER_STORE = '{"db":{"rules":[{"path":"answers","read":"owner","write":"owner"}]}}';
+
 // What a notes file may hold: the texts, and per list the fields an entry needs and may have.
 const FILE_TEXTS = ['title', 'purpose', 'now'];
 const FILE_LISTS = {
   changes: [['title', 'before', 'change', 'after'], ['specs']],
-  need: [['title', 'detail'], ['advice', 'group']],
+  need: [['title', 'detail'], ['advice', 'group', 'options']],
   made: [['title', 'detail'], ['group', 'at']],
   found: [['title', 'detail'], []],
   other: [['title', 'state', 'note'], ['kind', 'evidence', 'at']],
@@ -475,17 +488,60 @@ function readNotesFile(file, place) {
       const hole = needs.find((field) => !filled(entry[field]));
       if (hole) fail('hold ' + where + ' without ' + hole);
       if (Object.keys(entry).some((field) => !needs.includes(field) && !may.includes(field))) fail('hold ' + where + ' with a field other than ' + needs.concat(may).join(', '));
-      if (entry.specs !== undefined && !(Array.isArray(entry.specs) && entry.specs.every(filled))) fail('hold ' + where + ' with specs that are not a list of ids');
+      for (const [field, what] of [['specs', 'ids'], ['options', 'texts']]) {
+        if (entry[field] !== undefined && !(Array.isArray(entry[field]) && entry[field].every(filled))) fail('hold ' + where + ' with ' + field + ' that are not a list of ' + what);
+      }
       if (key === 'other' && !['open', 'running', 'review', 'done'].includes(entry.state)) fail('hold ' + where + ' with a state other than open, running, review or done');
     });
   }
   return given;
 }
 
+// The answers of the owner, from a file or the standard input. Two shapes say the same: the text
+// the page copies for a chat, and the rows of the collection `answers` as the artifact tool gives them.
+function readAnswersFile(file, place) {
+  let text;
+  try {
+    text = fs.readFileSync(file === '-' ? 0 : file, 'utf8');
+  } catch {
+    throw store.refusal(1, 'the answers cannot be read; send them to ' + repair(ANSWERS_NOTE, place));
+  }
+  const words = (v) => (typeof v === 'string' ? v.trim() : '');
+  const rows = [];
+  // Every object with an id and data is a row, however the tool wraps the list.
+  const collect = (value) => {
+    if (!value || typeof value !== 'object') return;
+    if (typeof value.id === 'string' && value.data && typeof value.data === 'object') {
+      const { choice, answer, advice, note } = value.data;
+      rows.push({ id: value.id, choice: words(choice), answer: words(answer), advice: words(advice), note: words(note) });
+    } else Object.values(value).forEach(collect);
+  };
+  const parse = (part) => {
+    try {
+      collect(JSON.parse(part));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (!parse(text)) {
+    for (const line of text.split(/\r?\n/)) {
+      const [, mark, rest] = line.match(/^\s*(- |Answer: |Notes: )(.*)$/) || [];
+      if (mark === '- ') rows.push({ question: rest.trim(), answer: '', note: '' });
+      else if (mark && rows.length) rows[rows.length - 1][mark === 'Answer: ' ? 'answer' : 'note'] = rest.trim();
+      else if (line.trim().startsWith('{')) parse(line);
+    }
+  }
+  return rows;
+}
+
+// A question keeps the moment it was first asked while it is open.
+const askedAt = (need, q) => ({ ...q, at: ((need || []).find((e) => e.title === q.title) || { at: new Date().toISOString() }).at });
+
 // The form of a note call, or a wrong-use message. The primary option chooses the
 // form; --title stands alone or modifies --item.
 function noteForm(args) {
-  const primary = ['item', 'now', 'purpose', 'other', 'ask', 'answered', 'decision', 'found', 'change', 'file'].filter((k) => args[k] !== undefined);
+  const primary = ['item', 'now', 'purpose', 'other', 'ask', 'answered', 'answers', 'decision', 'found', 'change', 'file'].filter((k) => args[k] !== undefined);
   if (primary.length > 1) return { error: 'note takes one form per call, not --' + primary.join(' --') };
   const form = primary[0] || (args.title !== undefined ? 'title' : null);
   if (!form) return { form: null };
@@ -515,8 +571,10 @@ function cmdNote(args, place) {
     kind: 'note --other <title> --state running --text <text> --kind <text>',
     ask: 'note --ask <title> --text <text>',
     advice: 'note --ask <title> --text <text> --advice <text>',
+    option: 'note --ask <title> --text <text> --option <answer> --option <answer>',
     group: 'note --ask <title> --text <text> --group <text>',
     answered: 'note --answered <title>',
+    answers: ANSWERS_NOTE,
     decision: 'note --decision <title> --text <text>',
     found: 'note --found <title> --text <text>',
     change: CHANGE_NOTE,
@@ -525,16 +583,17 @@ function cmdNote(args, place) {
     file: FILE_NOTE,
   };
   for (const [key, example] of Object.entries(NOTE_TEXT)) {
-    if (args[key] !== undefined && !String(args[key]).trim()) {
+    if (args[key] !== undefined && [].concat(args[key]).some((text) => !String(text).trim())) {
       throw store.refusal(2, 'note --' + key + ' needs a non-empty text; run ' + repair(example, place));
     }
   }
   // The input is read before the lock, so a slow sender never holds the board.
   const given = args.file === undefined ? null : readNotesFile(args.file, place);
+  const replies = args.answers === undefined ? null : readAnswersFile(args.answers, place);
   if (place.out) makeOut(place);
   const release = store.takeLock(homeOf(place));
   try {
-    noteLocked(args, place, given);
+    noteLocked(args, place, given, replies);
   } finally {
     release();
   }
@@ -557,7 +616,7 @@ function checkItem(data, id, repairText) {
 }
 
 // The note command under the lock, between reading the notes and writing them.
-function noteLocked(args, place, given) {
+function noteLocked(args, place, given, replies) {
   const notes = readNotes(place);
   const answer = readAnswer(place);
   const include = store.checkedInclude(place, answer);
@@ -572,8 +631,10 @@ function noteLocked(args, place, given) {
       for (const id of specs) checkItem(data, id, 'name a real one and run ' + repair(FILE_NOTE, place) + ' again');
     }
     const at = localTime();
+    const before = notes.need;
     Object.assign(notes, given);
     if (given.changes) notes.changes = given.changes.map((c) => ({ ...c, specs: c.specs || [] }));
+    if (given.need) notes.need = given.need.map((q) => askedAt(before, q));
     for (const key of ['made', 'other']) if (given[key]) notes[key] = given[key].map((e) => ({ at, ...e }));
     save();
     console.log('note: ' + Object.keys(given).join(', '));
@@ -643,10 +704,35 @@ function noteLocked(args, place, given) {
     if (text === undefined || !text.trim()) {
       throw store.refusal(2, 'note --ask needs a non-empty --text; run ' + repair('note --ask <title> --text <text>', place));
     }
-    const entry = { title, group: args.group || null, detail: text, advice: args.advice || null };
-    notes.need = replaceByTitle(notes.need, entry);
+    const entry = { title, group: args.group || null, detail: text, advice: args.advice || null, ...(args.option ? { options: args.option } : {}) };
+    notes.need = replaceByTitle(notes.need, askedAt(notes.need, entry));
     save();
     console.log('note: ask');
+    return;
+  }
+
+  // --answers <path or ->: each answered question becomes a decision
+  if (replies) {
+    const at = localTime();
+    const stored = [];
+    for (const q of notes.need) {
+      const id = questionId(place, q);
+      const reply = replies.find((r) => (r.id ? r.id === id : r.question === q.title));
+      // A question can be corrected after its answer, and then the choice answers something else.
+      const gone = reply && reply.choice && (q.options ? !q.options.includes(reply.choice) : reply.advice !== (q.advice || ''));
+      if (gone) {
+        console.log('changed since its answer: ' + guard.showPlace(q.title, '<title>'));
+        continue;
+      }
+      const detail = reply && [reply.answer, reply.note && (reply.answer ? 'Note: ' : '') + reply.note].filter(Boolean).join(' ');
+      if (!detail) continue;
+      stored.push(q.title);
+      notes.made = replaceByTitle(notes.made, { group: q.group || null, title: q.title, detail, at });
+      console.log('answer: ' + guard.showPlace(q.title, '<title>') + ' ' + guard.showPlace(detail, '<answer>'));
+    }
+    notes.need = notes.need.filter((q) => !stored.includes(q.title));
+    if (stored.length) save();
+    console.log('answered: ' + stored.length + ', still open: ' + notes.need.length);
     return;
   }
 
@@ -708,7 +794,7 @@ function noteLocked(args, place, given) {
     return;
   }
 
-  throw store.refusal(2, 'note needs one of --item, --now, --purpose, --title, --other, --ask, --answered, --decision, --found, --change or --file; run ' + repair('note --now <text>', place));
+  throw store.refusal(2, 'note needs one of --item, --now, --purpose, --title, --other, --ask, --answered, --answers, --decision, --found, --change or --file; run ' + repair('note --now <text>', place));
 }
 
 // The command that repairs a scan fault, by the kind of place the fault names.
@@ -983,10 +1069,13 @@ function cmdShow(args, place) {
   const counts = stateCounts(data);
   const url = answer && answer.url && !staysLocal ? safeAddress(answer.url) : 'none';
   const current = url !== 'none' && hashPage(shown.html) === notes.published.hash;
-  let next = 'Publish the page as a new version of the live artifact, then run: ' + repair('published --version <new version>', place);
+  // A live page with questions needs the store, or its answers stay in one browser.
+  const saves = notes.published.saves && url !== 'none';
+  const declare = notes.need.length && !saves ? 'declare the capability ' + ANSWER_STORE + ' on it' : '';
+  let next = (declare ? 'First ' + declare + ', then publish' : 'Publish') + ' the page as a new version of the live artifact, then run: ' + repair('published --version <new version>' + (declare ? ' --saves' : ''), place);
   if (current) next = 'The live page is current. Publish nothing.';
   else if (staysLocal) next = 'This board stays local, so give the path of the page. Only when its owner wants it online, run ' + repair('set --answer live', place) + ' and show again.';
-  else if (url === 'none') next = 'Publish the page as a new private artifact under this title, then run: ' + repair('published --url <address> --version <version>', place);
+  else if (url === 'none') next = 'Publish the page as a new private artifact under this title, ' + (declare ? declare + ', ' : '') + 'then run: ' + repair('published --url <address> --version <last version>' + (declare ? ' --saves' : ''), place);
   if (!current) {
     console.log('page: ' + shown.path);
     console.log('title: ' + boardTitle(place, notes));
@@ -996,6 +1085,10 @@ function cmdShow(args, place) {
   console.log('live: ' + url);
   if (!current && url !== 'none' && notes.published.version) console.log('version: ' + notes.published.version);
   console.log('state: ' + counts.total + ' items, ' + counts.done + ' done, ' + counts.running + ' running, ' + counts.review + ' review, ' + counts.open + ' open, ' + counts.unknown + ' unknown');
+  // Answers given on the page reach the board only when somebody fetches them.
+  if (saves && notes.need.length) {
+    console.log('answers: ' + notes.need.length + ' open. Read the collection answers of the live artifact; when it holds rows, send them to ' + repair(ANSWERS_NOTE, place) + ' and show again.');
+  }
   console.log('next: ' + next);
 }
 
@@ -1071,7 +1164,9 @@ function publishedLocked(args, place, url) {
     throw store.refusal(1, 'the live page at ' + store.showText(livePage, 'its path') + ' holds no data; build it again with ' + repair('build', place));
   }
   const notes = readNotes(place);
-  const updated = { ...notes, published: { version: args.version || null, hash } };
+  // A page keeps its store through every update, so it is said once per address.
+  const saves = Boolean(args.saves || (notes.published.saves && answer.url === url));
+  const updated = { ...notes, published: { version: args.version || null, hash, ...(saves ? { saves } : {}) } };
   try {
     store.writeNotes(homeOf(place), updated);
     store.writeAnswer(homeOf(place), { answer: 'live', ...answer, url, at: new Date().toISOString() });
